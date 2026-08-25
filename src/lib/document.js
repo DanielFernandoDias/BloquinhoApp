@@ -1,0 +1,129 @@
+import { jsPDF } from 'jspdf';
+import { formatMoeda, formatData } from './format.js';
+
+// Gera o PDF do documento de garantia para uma OS concluída.
+// Retorna { doc, blob, file, fileName } — `doc` só é útil se quiser doc.save() direto.
+export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const margem = 15;
+  let y = 18;
+  const larguraUtil = 210 - margem * 2;
+
+  function linha(alturaExtra = 6) {
+    y += alturaExtra;
+  }
+
+  function tituloSecao(texto) {
+    linha(4);
+    doc.setFillColor(230, 230, 230);
+    doc.rect(margem, y - 4.5, larguraUtil, 6.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(texto, margem + 2, y);
+    linha(6);
+    doc.setFont('helvetica', 'normal');
+  }
+
+  function campo(label, valor) {
+    if (!valor) return;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(`${label}:`, margem, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(String(valor), margem + 32, y);
+    linha();
+  }
+
+  // Cabeçalho — dados do prestador
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text(prestador.nome || 'Prestador de serviço', margem, y);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  const infoPrestador = [prestador.documento && `CPF/CNPJ: ${prestador.documento}`, prestador.endereco, prestador.telefone]
+    .filter(Boolean)
+    .join(' | ');
+  if (infoPrestador) {
+    linha(5);
+    doc.text(infoPrestador, margem, y);
+  }
+  linha(8);
+  doc.setDrawColor(200);
+  doc.line(margem, y, margem + larguraUtil, y);
+  linha(6);
+
+  campo('Data', formatData(ordem.dataConclusao || ordem.dataAbertura));
+
+  tituloSecao('Dados do Cliente');
+  campo('Nome', cliente?.nome);
+  campo('Endereço', cliente?.endereco);
+  campo('Telefone', cliente?.telefone);
+
+  if (ordem.equipamento || ordem.marca || ordem.modelo) {
+    tituloSecao('Equipamento');
+    campo('Equipamento', ordem.equipamento);
+    campo('Marca', ordem.marca);
+    campo('Modelo', ordem.modelo);
+  }
+
+  if (ordem.defeito) {
+    tituloSecao('Defeito/Motivo');
+    doc.setFontSize(9.5);
+    doc.text(doc.splitTextToSize(ordem.defeito, larguraUtil), margem, y);
+    linha();
+  }
+
+  tituloSecao('Serviço Realizado');
+  doc.setFontSize(9.5);
+  const descLinhas = doc.splitTextToSize(ordem.descricao, larguraUtil - 30);
+  doc.text(descLinhas, margem, y);
+  const valorServico = Number(ordem.valorServico ?? ordem.valor ?? 0);
+  doc.text(formatMoeda(valorServico), margem + larguraUtil - 25, y);
+  linha(descLinhas.length * 4.5 + 2);
+
+  const itens = Array.isArray(ordem.itens) ? ordem.itens : [];
+  const totalPecas = itens.reduce((soma, item) => soma + Number(item.subtotal ?? Number(item.quantidade || 0) * Number(item.valorUnitario || 0)), 0);
+  if (itens.length) {
+    tituloSecao('Peças e Materiais');
+    doc.setFontSize(9);
+    itens.forEach((item) => {
+      const descricaoItem = `${item.quantidade}× ${item.nome}`;
+      doc.text(doc.splitTextToSize(descricaoItem, larguraUtil - 38), margem, y);
+      doc.text(formatMoeda(Number(item.subtotal ?? Number(item.quantidade || 0) * Number(item.valorUnitario || 0))), margem + larguraUtil - 30, y, { align: 'right' });
+      linha(5);
+    });
+  }
+
+  doc.setFont('helvetica', 'bold');
+  campo('Mão de obra', formatMoeda(valorServico));
+  if (itens.length) campo('Peças e materiais', formatMoeda(totalPecas));
+  campo('Valor Total', formatMoeda(valorServico + totalPecas));
+  doc.setFont('helvetica', 'normal');
+
+  if (garantia) {
+    tituloSecao('Termo de Garantia');
+    campo('Prazo', `${garantia.prazoDias} dias`);
+    campo('Início', formatData(garantia.dataInicio));
+    campo('Válida até', formatData(garantia.dataVencimento));
+    linha(2);
+
+    doc.setFontSize(8.5);
+    const termoLinhas = doc.splitTextToSize(prestador.termoGarantia || '', larguraUtil);
+    doc.text(termoLinhas, margem, y);
+    linha(termoLinhas.length * 4);
+  }
+
+  linha(14);
+  doc.setFontSize(9.5);
+  doc.line(margem, y, margem + 70, y);
+  doc.line(margem + larguraUtil - 70, y, margem + larguraUtil, y);
+  linha(5);
+  doc.text(prestador.nome || 'Prestador', margem, y);
+  doc.text(cliente?.nome || 'Cliente', margem + larguraUtil - 70, y);
+
+  const blob = doc.output('blob');
+  const fileName = `garantia-${(cliente?.nome || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`;
+  const file = new File([blob], fileName, { type: 'application/pdf' });
+
+  return { doc, blob, file, fileName };
+}
