@@ -52,30 +52,42 @@ export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) 
   doc.line(margem, y, margem + larguraUtil, y);
   linha(6);
 
-  campo('Data', formatData(ordem.dataConclusao || ordem.dataAbertura));
+  campo('Ordem de serviço', ordem.numero);
+  campo('Data da conclusão', formatData(ordem.dataConclusao || ordem.dataAbertura));
 
   tituloSecao('Dados do Cliente');
   campo('Nome', cliente?.nome);
-  campo('Endereço', cliente?.endereco);
+  campo('Endereço', ordem.endereco || cliente?.endereco);
   campo('Telefone', cliente?.telefone);
 
-  if (ordem.equipamento || ordem.marca || ordem.modelo) {
+  if (ordem.equipamento || ordem.marca || ordem.modelo || ordem.numeroSerie || ordem.capacidade) {
     tituloSecao('Equipamento');
     campo('Equipamento', ordem.equipamento);
     campo('Marca', ordem.marca);
     campo('Modelo', ordem.modelo);
+    campo('Número de série', ordem.numeroSerie);
+    campo('Capacidade / BTU', ordem.capacidade);
   }
 
-  if (ordem.defeito) {
-    tituloSecao('Defeito/Motivo');
+  if (ordem.defeitoRelatado || ordem.defeito) {
+    tituloSecao('Problema Relatado pelo Cliente');
     doc.setFontSize(9.5);
-    doc.text(doc.splitTextToSize(ordem.defeito, larguraUtil), margem, y);
+    doc.text(doc.splitTextToSize(ordem.defeitoRelatado || ordem.defeito, larguraUtil), margem, y);
     linha();
+  }
+
+  if (ordem.diagnostico) {
+    tituloSecao('Diagnóstico Técnico');
+    doc.setFontSize(9.5);
+    const diagnostico = doc.splitTextToSize(ordem.diagnostico, larguraUtil);
+    doc.text(diagnostico, margem, y);
+    linha(diagnostico.length * 4.5 + 2);
   }
 
   tituloSecao('Serviço Realizado');
   doc.setFontSize(9.5);
-  const descLinhas = doc.splitTextToSize(ordem.descricao, larguraUtil - 30);
+  const descricaoServico = ordem.servicoExecutado || ordem.descricao;
+  const descLinhas = doc.splitTextToSize(descricaoServico, larguraUtil - 30);
   doc.text(descLinhas, margem, y);
   const valorServico = Number(ordem.valorServico ?? ordem.valor ?? 0);
   doc.text(formatMoeda(valorServico), margem + larguraUtil - 25, y);
@@ -87,7 +99,7 @@ export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) 
     tituloSecao('Peças e Materiais');
     doc.setFontSize(9);
     itens.forEach((item) => {
-      const descricaoItem = `${item.quantidade}× ${item.nome}`;
+      const descricaoItem = `${item.quantidade} ${item.unidade === 'METRO' ? 'm' : item.unidade === 'QUILOGRAMA' ? 'kg' : 'un.'} × ${item.nome}`;
       doc.text(doc.splitTextToSize(descricaoItem, larguraUtil - 38), margem, y);
       doc.text(formatMoeda(Number(item.subtotal ?? Number(item.quantidade || 0) * Number(item.valorUnitario || 0))), margem + larguraUtil - 30, y, { align: 'right' });
       linha(5);
@@ -99,6 +111,14 @@ export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) 
   if (itens.length) campo('Peças e materiais', formatMoeda(totalPecas));
   campo('Valor Total', formatMoeda(valorServico + totalPecas));
   doc.setFont('helvetica', 'normal');
+
+  if (ordem.observacoesMateriais || ordem.observacao) {
+    tituloSecao('Observações');
+    const observacoes = doc.splitTextToSize([ordem.observacoesMateriais, ordem.observacao].filter(Boolean).join('\n'), larguraUtil);
+    doc.setFontSize(9);
+    doc.text(observacoes, margem, y);
+    linha(observacoes.length * 4.2 + 2);
+  }
 
   if (garantia) {
     tituloSecao('Termo de Garantia');
@@ -122,7 +142,7 @@ export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) 
   doc.text(cliente?.nome || 'Cliente', margem + larguraUtil - 70, y);
 
   const blob = doc.output('blob');
-  const fileName = `garantia-${(cliente?.nome || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`;
+  const fileName = `${ordem.numero || 'ordem-servico'}-${(cliente?.nome || 'cliente').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}.pdf`;
   const file = new File([blob], fileName, { type: 'application/pdf' });
 
   return { doc, blob, file, fileName };

@@ -1,35 +1,60 @@
-# mei-web — MVP do frontend (PWA)
+# BloquinhoApp
 
-React + Vite, mobile-first, com uma segunda rota desktop para gestão.
+PWA em React + Vite para ordens de serviço de refrigeração, catálogo de peças, recebimentos, despesas, garantia e contato pelo WhatsApp.
 
-## Como rodar
+## Executar
 
-```
+```bash
 npm install
 npm run dev
 ```
 
-Abre em `http://localhost:5173`.
+O Vite informa o endereço local, normalmente `http://localhost:5173`.
 
-- `/app` — tela de campo (mobile): abrir OS, concluir OS já definindo garantia, cadastrar cliente
-- `/dashboard` — tela de gestão (desktop): métricas do mês, garantias vencendo, OS recentes
+- `/app`: operação de campo, clientes, peças e ordens de serviço.
+- `/dashboard`: produção, recebimentos, despesas e indicadores por período.
+- `/configuracoes`: dados do prestador, mensagem, termo de garantia e backup.
 
-Alterne entre as duas pelo seletor no topo — em produção, o ideal é o usuário cair direto em `/app` no celular e em `/dashboard` no desktop, mas por ora as duas ficam acessíveis pra você testar os dois lados.
+Verificações:
 
-## Como este MVP funciona
+```bash
+npm test
+npm run build
+```
 
-Os dados ficam salvos no `localStorage` do navegador (arquivo `src/lib/store.js`), com o **mesmo formato** dos modelos do backend (`Cliente`, `OrdemServico`, `Garantia`) que já está no projeto `mei-app`. Isso deixa o app 100% funcional e demonstrável sem precisar do backend rodando — dá pra usar com seu amigo da refrigeração hoje mesmo, num celular, sem servidor nenhum no ar.
+## Persistência e segurança
 
-Ele já vem com 3 clientes e algumas OS de exemplo na primeira vez que abre, pra não começar vazio.
+O checkout atual usa `localStorage`, separado pelo identificador da conta simulada. O modelo operacional é versionado; antes da primeira migração para a versão atual, o navegador mantém uma cópia dos dados anteriores.
 
-## Como conectar no backend real depois
+Limitações que impedem classificar esta versão como pronta para uso real compartilhado:
 
-Quando o backend (`mei-app`, Fastify + Postgres) estiver rodando, a troca é localizada: `src/lib/store.js` tem exatamente as funções que as telas usam (`listOrdens`, `criarOrdem`, `concluirOrdem`, `garantiasVencendo` etc.) — é só reescrever cada uma para fazer `fetch()` nas rotas equivalentes da API em vez de ler do `localStorage`. As telas (`Mobile.jsx`, `Dashboard.jsx`) não precisam mudar nada.
+- celular e computador não sincronizam;
+- autenticação e isolamento entre prestadores são simulados no frontend;
+- contas locais ainda armazenam a senha no navegador;
+- não existe recuperação em servidor;
+- limpar os dados do navegador pode apagar a operação;
+- plano, teste e limites são estados simulados e podem bloquear cadastros.
 
-## O que falta pra virar produto de verdade
+O menor caminho para uso compartilhado é uma API autenticada, um banco PostgreSQL central, isolamento obrigatório por prestador em todas as consultas, migrações versionadas, backups automáticos e auditoria mínima das movimentações. Contratação, criação de infraestrutura e migração para esse modo dependem de aprovação.
 
-- Trocar `store.js` local por chamadas reais à API (ver acima)
-- Autenticação — hoje há um único "prestador demo" fixo
-- Ícones do PWA (`icon-192.png`, `icon-512.png`) — o manifest já referencia, faltam os arquivos de imagem
-- Upload de foto antes/depois na OS
-- Lembrete automático de garantia vencendo (push ou WhatsApp)
+## Backup
+
+Em **Configurações → Backup e recuperação**:
+
+1. Clique em **Baixar backup agora** e guarde o `.json` fora do aparelho.
+2. Para recuperar, selecione o arquivo. O app valida e mostra as quantidades antes de permitir a substituição.
+3. Confirme somente depois de conferir o resumo.
+4. A restauração mantém uma cópia automática do estado substituído, acessível por **Desfazer última restauração**.
+
+O arquivo inclui os dados operacionais e as configurações do prestador. Não inclui contas, senhas ou sessões.
+
+## Regras financeiras
+
+- Concluir uma OS registra produção na data de conclusão, mas não cria recebimento automático.
+- Cada recebimento tem identificador, data/hora, forma e vínculo com a OS.
+- Despesas representam valores já pagos e só nascem pelo cadastro explícito.
+- O saldo de movimentação é `recebimentos − despesas pagas` no período.
+- O total a receber é a posição atual das OS concluídas.
+- Cancelar preserva recebimentos e despesas; nenhum estorno é automático.
+
+Consulte [Guia operacional](docs/OPERACAO-MVP.md) e [Proposta futura de importação CSV](docs/PROPOSTA-CSV.md).
