@@ -209,6 +209,87 @@ test('receber o total usa o total monetário validado e quita arredondamento por
   assert.equal(conclusao.ordem.saldoPendente, 0);
 });
 
+test('OS concluída preserva total e subtotal históricos divergentes sem recriar saldo', () => {
+  prepararConta();
+  const cliente = db.criarCliente({ nome: 'Cliente Histórico' });
+  const pecaA = db.criarPeca({ nome: 'Tubo Histórico A', unidade: 'METRO', precoVenda: 15.55 });
+  const pecaB = db.criarPeca({ nome: 'Tubo Histórico B', unidade: 'METRO', precoVenda: 15.55 });
+  const ordem = db.criarOrdem({
+    clienteId: cliente.id, descricao: 'Instalação antiga', valorServico: 300,
+    itens: [pecaA, pecaB].map((peca) => ({ pecaId: peca.id, nome: peca.nome, unidade: peca.unidade, quantidade: 1.5, custoUnitario: 0, valorUnitario: 15.55 })),
+  });
+  db.concluirOrdem(ordem.id, { confirmarTotal: true, pagamentoInicial: { receberTotal: true, formaPagamento: 'PIX' } });
+
+  const historico = JSON.parse(db.exportarBackup());
+  const ordemHistorica = historico.dados.ordens.find((item) => item.id === ordem.id);
+  const recebimentoHistorico = historico.dados.recebimentos.find((item) => item.ordemServicoId === ordem.id);
+  ordemHistorica.itens[0].subtotal = 23.32;
+  ordemHistorica.valor = 346.65;
+  recebimentoHistorico.valor = 346.65;
+
+  db.restaurarBackup(historico);
+  function conferirPreservacao() {
+    const preservada = db.getOrdem(ordem.id);
+    assert.equal(preservada.valor, 346.65);
+    assert.equal(preservada.itens[0].subtotal, 23.32);
+    assert.equal(preservada.recebimentos[0].valor, 346.65);
+    assert.equal(preservada.valorRecebido, 346.65);
+    assert.equal(preservada.saldoPendente, 0);
+    assert.deepEqual(preservada.divergenciaFinanceiraHistorica, {
+      totalRegistrado: 346.65,
+      totalCalculadoAtual: 346.66,
+      itensDivergentes: [preservada.itens[0].id],
+    });
+  }
+
+  conferirPreservacao();
+  db.criarCliente({ nome: 'Outro cadastro' });
+  conferirPreservacao();
+
+  const exportado = JSON.parse(db.exportarBackup());
+  const ordemExportada = exportado.dados.ordens.find((item) => item.id === ordem.id);
+  assert.equal(ordemExportada.valor, 346.65);
+  assert.equal(ordemExportada.itens[0].subtotal, 23.32);
+  assert.equal(exportado.dados.recebimentos.find((item) => item.ordemServicoId === ordem.id).valor, 346.65);
+  db.restaurarBackup(exportado);
+  conferirPreservacao();
+});
+
+test('backup atual exige cada campo financeiro da OS e dos itens sem confundir zero com ausência', () => {
+  prepararConta();
+  const { ordem } = criarBase();
+  const completo = JSON.parse(db.exportarBackup());
+  const descricaoOriginal = db.getOrdem(ordem.id).descricao;
+  const ausencias = [
+    ['valorServico', (backup) => delete backup.dados.ordens[0].valorServico],
+    ['valor total', (backup) => delete backup.dados.ordens[0].valor],
+    ['quantidade', (backup) => delete backup.dados.ordens[0].itens[0].quantidade],
+    ['custo unitário', (backup) => delete backup.dados.ordens[0].itens[0].custoUnitario],
+    ['preço unitário', (backup) => delete backup.dados.ordens[0].itens[0].valorUnitario],
+    ['subtotal', (backup) => delete backup.dados.ordens[0].itens[0].subtotal],
+  ];
+
+  for (const [campo, remover] of ausencias) {
+    const incompleto = structuredClone(completo);
+    incompleto.dados.ordens[0].descricao = `Não restaurar sem ${campo}`;
+    remover(incompleto);
+    assert.throws(() => db.restaurarBackup(incompleto), new RegExp(campo, 'i'));
+    assert.equal(db.getOrdem(ordem.id).descricao, descricaoOriginal);
+  }
+
+  prepararConta();
+  const baseZero = criarBase({ custo: 0, preco: 0, quantidade: 1, maoDeObra: 0 });
+  const backupZero = JSON.parse(db.exportarBackup());
+  const ordemZero = backupZero.dados.ordens.find((item) => item.id === baseZero.ordem.id);
+  assert.equal(ordemZero.valorServico, 0);
+  assert.equal(ordemZero.valor, 0);
+  assert.equal(ordemZero.itens[0].custoUnitario, 0);
+  assert.equal(ordemZero.itens[0].valorUnitario, 0);
+  assert.equal(ordemZero.itens[0].subtotal, 0);
+  assert.doesNotThrow(() => db.restaurarBackup(backupZero));
+  assert.equal(db.getOrdem(baseZero.ordem.id).valor, 0);
+});
+
 test('pagamento inicial inválido não conclui nem grava garantia ou recebimento', () => {
   for (const valor of [-1, '', 'não-numérico', undefined]) {
     prepararConta();
