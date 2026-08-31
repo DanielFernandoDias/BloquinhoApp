@@ -1,14 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../lib/store.js';
 import { formatDataHora } from '../lib/format.js';
 import { assinatura } from '../lib/subscription.js';
+import { auth } from '../lib/auth.js';
+import bloquinho from '../assets/Bloquinho.png';
+
+function carregarImagem(url) {
+  return new Promise((resolve, reject) => {
+    const imagem = new Image();
+    imagem.onload = () => resolve(imagem);
+    imagem.onerror = () => reject(new Error('Não foi possível ler esta imagem.'));
+    imagem.src = url;
+  });
+}
+
+async function prepararImagemPerfil(arquivo) {
+  if (!arquivo.type.startsWith('image/')) throw new Error('Selecione um arquivo de imagem válido.');
+  if (arquivo.size > 5 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 5 MB.');
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const imagem = await carregarImagem(url);
+    const limite = 512;
+    const escala = Math.min(1, limite / Math.max(imagem.naturalWidth, imagem.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(imagem.naturalWidth * escala));
+    canvas.height = Math.max(1, Math.round(imagem.naturalHeight * escala));
+    canvas.getContext('2d').drawImage(imagem, 0, 0, canvas.width, canvas.height);
+    const resultado = canvas.toDataURL('image/webp', 0.84);
+    if (resultado.length > 750000) throw new Error('A imagem ficou muito grande. Escolha uma imagem mais simples ou menor.');
+    return resultado;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export default function Configuracoes() {
   const [dados, setDados] = useState(db.getPrestador());
   const [aviso, setAviso] = useState('');
   const [backupPendente, setBackupPendente] = useState(null);
   const inputArquivo = useRef(null);
+  const inputImagem = useRef(null);
+  const navigate = useNavigate();
   const diagnostico = db.diagnosticoPersistencia();
   const situacao = assinatura.situacao();
 
@@ -54,10 +87,36 @@ export default function Configuracoes() {
     if (!window.confirm('Desfazer a última restauração e substituir novamente todos os dados operacionais?')) return;
     try { db.restaurarBackupAnterior(); setDados(db.getPrestador()); setAviso('Backup anterior restaurado.'); } catch (err) { setAviso(err.message); }
   }
+  async function escolherImagem(event) {
+    const arquivo = event.target.files?.[0];
+    if (!arquivo) return;
+    try {
+      const imagemPerfil = await prepararImagemPerfil(arquivo);
+      db.salvarPrestador({ imagemPerfil });
+      setDados((atual) => ({ ...atual, imagemPerfil }));
+      setAviso('Imagem do perfil atualizada.');
+    } catch (err) { setAviso(err.message); }
+    event.target.value = '';
+  }
+  function removerImagem() {
+    db.salvarPrestador({ imagemPerfil: '' });
+    setDados((atual) => ({ ...atual, imagemPerfil: '' }));
+    setAviso('Imagem do perfil removida.');
+  }
+  function sair() {
+    auth.logout();
+    navigate('/login');
+  }
 
   return (
     <div className="content settings-page">
-      <div className="page-heading"><div><span className="eyebrow">CONFIGURAÇÕES</span><h1>Operação e segurança</h1></div></div>
+      <div className="page-heading"><div><span className="eyebrow">PERFIL</span><h1>Perfil e configurações</h1></div></div>
+
+      <section className="card profile-editor">
+        <img className="profile-preview" src={dados.imagemPerfil || bloquinho} alt={dados.nome ? `Imagem de ${dados.nome}` : 'Imagem do perfil'} />
+        <div><h2>Imagem da empresa</h2><p>Esta imagem aparece no botão de perfil. Ela é reduzida antes de ser salva para ocupar menos espaço.</p><div className="profile-actions"><button className="btn btn-primary" onClick={() => inputImagem.current?.click()}>{dados.imagemPerfil ? 'Trocar imagem' : 'Adicionar imagem'}</button>{dados.imagemPerfil && <button className="btn" onClick={removerImagem}>Remover</button>}</div></div>
+        <input ref={inputImagem} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={escolherImagem} />
+      </section>
 
       <section className="security-warning">
         <strong>Modo local: ainda não aprovado para operação compartilhada</strong>
@@ -87,7 +146,9 @@ export default function Configuracoes() {
       <button className="btn btn-primary btn-block spaced-button" onClick={salvar}>Salvar configurações</button>
       {aviso && <p className="notice">{aviso}</p>}
 
-      <section className="subscription-card"><div><span className="eyebrow">REGRA COMERCIAL SIMULADA</span><h3>{situacao.planoInfo.nome}</h3><p>{situacao.plano === 'trial' ? `${situacao.diasRestantes} dias de teste restantes. Essa regra pode bloquear novos cadastros.` : 'Plano marcado como ativo apenas neste navegador.'}</p></div><Link className="btn" to="/planos">Ver configuração</Link></section>
+      <section className="subscription-card"><div><span className="eyebrow">MEU PLANO</span><h3>{situacao.planoInfo.nome}</h3><p>{situacao.plano === 'trial' ? `${situacao.diasRestantes} dias de teste restantes. Essa regra pode bloquear novos cadastros.` : 'Plano marcado como ativo apenas neste navegador.'}</p></div><Link className="btn" to="/planos">Meu Plano</Link></section>
+
+      <section className="logout-section"><button className="btn btn-danger btn-block" onClick={sair}>Sair da conta</button></section>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { db, UNIDADES_PECA } from '../lib/store.js';
+import { calcularTotalItens, calcularTotalOrdem, db, UNIDADES_PECA } from '../lib/store.js';
 import {
   agoraInputSaoPaulo, formatData, formatDataHora, formatMoeda, inputSaoPauloParaISO,
   isoParaInputSaoPaulo, statusOSBadgeClass, statusOSLabel, statusPagamentoLabel, unidadeLabel,
@@ -9,6 +9,11 @@ import { abrirWhatsApp, baixarArquivo, montarMensagem, telefoneParaWhatsApp } fr
 import Modal from '../components/Modal.jsx';
 
 const FORMAS_PAGAMENTO = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Transferência', 'Outro'];
+
+function calcularTotalFormulario(valorServico, itens) {
+  try { return calcularTotalOrdem(valorServico || 0, itens); }
+  catch { return 0; }
+}
 
 export default function Mobile() {
   const [ordens, setOrdens] = useState([]);
@@ -180,7 +185,8 @@ function OrdemModal({ ordem = null, clientes, pecas, onClose, onSalvo }) {
     } catch (err) { setErro(err.message); }
   }
 
-  const totalItens = itens.reduce((s, item) => s + Number(item.quantidade || 0) * Number(item.valorUnitario || 0), 0);
+  const totalItens = calcularTotalItens(itens);
+  const totalAtual = calcularTotalFormulario(valorServico, itens);
   return (
     <Modal title={editando ? `Editar ${ordem.numero}` : 'Registrar atendimento'} onClose={onClose} wide>
       <div className="field"><label>Cliente</label>{!novoCliente ? <select value={clienteId} onChange={(e) => setClienteId(e.target.value)}>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select> : <input value={nomeCliente} onChange={(e) => setNomeCliente(e.target.value)} placeholder="Nome do cliente" />}
@@ -192,7 +198,7 @@ function OrdemModal({ ordem = null, clientes, pecas, onClose, onSalvo }) {
       <div className="form-grid"><div className="field"><label>Agendamento opcional</label><input type="datetime-local" value={dataAgendada} onChange={(e) => setDataAgendada(e.target.value)} /></div><div className="field"><label>Mão de obra (R$)</label><input type="number" min="0" step="0.01" value={valorServico} onChange={(e) => setValorServico(e.target.value)} placeholder="Pode ficar pendente" /></div></div>
 
       <ItensPecas pecas={catalogo} itens={itens} onChange={setItens} onCatalogo={() => setCatalogo(db.listPecas())} />
-      <div className="order-value-summary"><span>Mão de obra</span><strong>{formatMoeda(Number(valorServico || 0))}</strong><span>Peças e materiais</span><strong>{formatMoeda(totalItens)}</strong><span>Total atual</span><strong>{formatMoeda(Number(valorServico || 0) + totalItens)}</strong></div>
+      <div className="order-value-summary"><span>Mão de obra</span><strong>{formatMoeda(Number(valorServico || 0))}</strong><span>Peças e materiais</span><strong>{formatMoeda(totalItens)}</strong><span>Total atual</span><strong>{formatMoeda(totalAtual)}</strong></div>
 
       {!mostrarDetalhes && <button className="btn spaced-bottom" onClick={() => setMostrarDetalhes(true)}>+ Detalhes técnicos (opcional)</button>}
       {mostrarDetalhes && <DetalhesTecnicos dados={tecnico} onChange={setTecnico} />}
@@ -274,11 +280,11 @@ function ConcluirOSModal({ ordem, onClose }) {
   const [servicoGratuito, setServicoGratuito] = useState(false); const [confirmarTotal, setConfirmarTotal] = useState(false); const [pagamento, setPagamento] = useState('PENDENTE');
   const [formaPagamento, setFormaPagamento] = useState('PIX'); const [valorRecebido, setValorRecebido] = useState(''); const [dataHora, setDataHora] = useState(agoraInputSaoPaulo());
   const [resultado, setResultado] = useState(null); const [statusEnvio, setStatusEnvio] = useState(null); const [erro, setErro] = useState(''); const [salvando, setSalvando] = useState(false);
-  const totalPecas = ordem.itens.reduce((s, item) => s + Number(item.quantidade) * Number(item.valorUnitario), 0); const total = Number(valorServico || 0) + totalPecas;
+  const totalPecas = calcularTotalItens(ordem.itens); const total = calcularTotalFormulario(valorServico, ordem.itens);
   function salvar() {
     if (salvando) return; setSalvando(true); setErro('');
     try {
-      const inicial = pagamento === 'PENDENTE' ? null : { valor: pagamento === 'PAGO' ? total : valorRecebido, formaPagamento, dataHora: inputSaoPauloParaISO(dataHora), chaveIdempotencia: `conclusao:${ordem.id}` };
+      const inicial = pagamento === 'PENDENTE' ? null : { valor: pagamento === 'PARCIAL' ? valorRecebido : undefined, receberTotal: pagamento === 'PAGO', formaPagamento, dataHora: inputSaoPauloParaISO(dataHora), chaveIdempotencia: `conclusao:${ordem.id}` };
       const r = db.concluirOrdem(ordem.id, { prazoDiasGarantia: comGarantia ? prazo : null, valorServico, servicoGratuito, confirmarTotal, pagamentoInicial: inicial });
       setResultado(r); const prestador = db.getPrestador(); setStatusEnvio(abrirWhatsApp({ mensagem: montarMensagem(prestador.mensagemFeedback, r.cliente, r.ordem), telefone: r.cliente?.telefone }));
     } catch (err) { setErro(err.message); } finally { setSalvando(false); }

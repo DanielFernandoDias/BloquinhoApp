@@ -2,7 +2,7 @@
 
 ## Antes do primeiro atendimento
 
-1. Acesse **Configurações** e preencha os dados do prestador.
+1. Abra o **Perfil** pelo ícone da empresa e preencha os dados do prestador.
 2. Revise a mensagem de feedback e o termo de garantia. O texto jurídico existente não foi alterado automaticamente.
 3. Defina conscientemente a regra de plano. O modo Profissional atual é apenas um estado local sem cobrança; ele remove os limites simulados neste navegador.
 4. Baixe um backup vazio ou inicial e guarde em outro local.
@@ -22,7 +22,7 @@ Estados disponíveis:
 - Concluído: itens e valores ficam bloqueados; recebimentos posteriores continuam disponíveis.
 - Cancelado: histórico preservado. Recebimentos existentes continuam no caixa e não há estorno automático.
 
-Uma OS sem conclusão, garantia ou recebimento pode ser excluída definitivamente. Uma OS com histórico deve ser cancelada.
+Uma OS sem conclusão, garantia, recebimento ou despesa vinculada pode ser excluída definitivamente. Uma OS com histórico deve ser cancelada para preservar todos os lançamentos.
 
 ## Conclusão e pagamento
 
@@ -43,11 +43,14 @@ Os filtros incluem as duas datas e usam `America/Sao_Paulo`.
 
 O cadastro de despesa representa um valor já pago. Comprar ou usar uma peça não cria despesa automaticamente; registre a saída somente quando o pagamento realmente ocorrer.
 
+Se a Gestão indicar um recebimento antigo sem data, use **Conferir recebimento** somente depois de confirmar a data e a forma reais. A regularização converte o valor legado em uma entrada datada sem somar o valor novamente. Se a data não for conhecida, mantenha a pendência aberta.
+
 ## Rotina de backup
 
 - Baixe um backup ao final de cada dia de operação e antes de qualquer correção ampla.
 - Mantenha pelo menos duas cópias fora do aparelho usado no atendimento.
 - Para restaurar, selecione o arquivo, confira as quantidades e confirme a substituição.
+- Backups atuais incompletos, com vínculos inválidos ou movimentações sem data são rejeitados antes de substituir os dados. Backups antigos passam por migração explícita das coleções que ainda não existiam.
 - Depois da restauração, confira uma OS, um recebimento e uma despesa. Se houver erro, use **Desfazer última restauração**.
 
 ## Checklist para 01/09/2026

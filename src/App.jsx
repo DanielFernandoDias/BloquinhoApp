@@ -1,4 +1,5 @@
-import { Routes, Route, NavLink, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import Mobile from './pages/Mobile.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Configuracoes from './pages/Configuracoes.jsx';
@@ -9,22 +10,23 @@ import Planos from './pages/Planos.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import InstallApp from './components/InstallApp.jsx';
 import { auth } from './lib/auth.js';
-import { assinatura } from './lib/subscription.js';
-import bloquinho from './assets/bloquinho.png';
+import { db } from './lib/store.js';
+import bloquinho from './assets/Bloquinho.png';
 
 
 export default function App() {
   const sessao = auth.getSessao();
-  const navigate = useNavigate();
   const location = useLocation();
   const telaDeAuth = location.pathname === '/login' || location.pathname === '/cadastro';
   const telaOnboarding = location.pathname === '/onboarding';
-  const situacao = sessao ? assinatura.situacao() : null;
+  const [prestador, setPrestador] = useState(() => sessao ? db.getPrestador() : null);
 
-  function sair() {
-    auth.logout();
-    navigate('/login');
-  }
+  useEffect(() => {
+    if (!sessao) { setPrestador(null); return undefined; }
+    const carregarPerfil = () => setPrestador(db.getPrestador());
+    carregarPerfil();
+    return db.subscribe(carregarPerfil);
+  }, [sessao?.prestadorId]);
 
   return (
     
@@ -44,17 +46,10 @@ export default function App() {
               <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Gestão
               </NavLink>
-              <NavLink to="/configuracoes" className={({ isActive }) => (isActive ? 'active' : '')}>
-                Config
-              </NavLink>
             </nav>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <NavLink to="/planos" className="trial-pill">{situacao?.plano === 'trial' ? `${situacao.diasRestantes} dias grátis` : 'Profissional'}</NavLink>
-              <span className="user-name">{sessao.nome}</span>
-              <button className="btn" style={{ padding: '6px 10px', fontSize: 13 }} onClick={sair}>
-                Sair
-              </button>
-            </div>
+            <NavLink to="/configuracoes" className={({ isActive }) => `profile-button${isActive ? ' active' : ''}`} aria-label="Abrir perfil e configurações" title="Perfil e configurações">
+              <img src={prestador?.imagemPerfil || bloquinho} alt="" />
+            </NavLink>
           </>
         )}
       </div>}
@@ -83,14 +78,6 @@ export default function App() {
           <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
             <span className="mobile-nav-icon" aria-hidden="true">▥</span>
             <span>Gestão</span>
-          </NavLink>
-          <NavLink to="/planos" className={({ isActive }) => (isActive ? 'active' : '')}>
-            <span className="mobile-nav-icon" aria-hidden="true">◇</span>
-            <span>Plano</span>
-          </NavLink>
-          <NavLink to="/configuracoes" className={({ isActive }) => (isActive ? 'active' : '')}>
-            <span className="mobile-nav-icon" aria-hidden="true">⚙</span>
-            <span>Config</span>
           </NavLink>
         </nav>
       )}

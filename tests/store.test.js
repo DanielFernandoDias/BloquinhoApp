@@ -141,6 +141,117 @@ test('cancelamento preserva recebimentos e impede exclusão destrutiva', () => {
   assert.throws(() => db.excluirOrdem(ordem.id), /histórico/);
 });
 
+test('despesa vinculada impede exclusão definitiva da OS e mantém backup restaurável', () => {
+  prepararConta();
+  const { cliente, peca, ordem } = criarBase();
+  db.criarDespesa({ descricao: 'Material já pago', categoria: 'Peças e materiais', valor: 30, formaPagamento: 'PIX', ordemServicoId: ordem.id });
+  assert.throws(() => db.excluirOrdem(ordem.id), /despesa|histórico/i);
+  assert.ok(db.getOrdem(ordem.id));
+  assert.equal(db.listDespesas()[0].ordemServicoId, ordem.id);
+  assert.equal(db.listClientes()[0].id, cliente.id);
+  assert.equal(db.listPecas()[0].id, peca.id);
+  assert.equal(db.listRecebimentos().length, 0, 'o bloqueio não cria estorno ou recebimento');
+  const backup = db.exportarBackup();
+  assert.doesNotThrow(() => db.restaurarBackup(backup));
+});
+
+test('backup atual incompleto ou com data financeira ausente é rejeitado sem substituir dados', () => {
+  prepararConta();
+  const { ordem } = criarBase();
+  db.concluirOrdem(ordem.id, { confirmarTotal: true, pagamentoInicial: { valor: 50, formaPagamento: 'PIX' } });
+  const original = JSON.parse(db.exportarBackup());
+  const quantidadeAntes = db.listOrdens().length;
+
+  const semDespesas = structuredClone(original);
+  semDespesas.dados.ordens[0].descricao = 'Não deve substituir a OS atual';
+  delete semDespesas.dados.despesas;
+  assert.throws(() => db.restaurarBackup(semDespesas), /incompleto|despesas/i);
+  assert.equal(db.listOrdens().length, quantidadeAntes);
+  assert.notEqual(db.getOrdem(ordem.id).descricao, 'Não deve substituir a OS atual');
+
+  const recebimentoSemData = structuredClone(original);
+  delete recebimentoSemData.dados.recebimentos[0].dataHora;
+  assert.throws(() => db.restaurarBackup(recebimentoSemData), /data/i);
+  assert.equal(db.listOrdens().length, quantidadeAntes);
+
+  const recebimentoNegativo = structuredClone(original);
+  recebimentoNegativo.dados.recebimentos[0].valor = -1;
+  assert.throws(() => db.restaurarBackup(recebimentoNegativo), /valor de recebimento/i);
+
+  const identificadorAusente = structuredClone(original);
+  identificadorAusente.dados.clientes[0].id = '';
+  assert.throws(() => db.restaurarBackup(identificadorAusente), /identificador/i);
+
+  const legadoValido = structuredClone(original);
+  legadoValido.versao = 3;
+  legadoValido.dados.versao = 3;
+  delete legadoValido.dados.recebimentos;
+  delete legadoValido.dados.despesas;
+  assert.doesNotThrow(() => db.inspecionarBackup(legadoValido));
+});
+
+test('receber o total usa o total monetário validado e quita arredondamento por item', () => {
+  prepararConta();
+  const cliente = db.criarCliente({ nome: 'Cliente Arredondamento' });
+  const pecaA = db.criarPeca({ nome: 'Tubo A', unidade: 'METRO', precoVenda: 15.55 });
+  const pecaB = db.criarPeca({ nome: 'Tubo B', unidade: 'METRO', precoVenda: 15.55 });
+  const ordem = db.criarOrdem({
+    clienteId: cliente.id, descricao: 'Instalação', valorServico: 300,
+    itens: [pecaA, pecaB].map((peca) => ({ pecaId: peca.id, nome: peca.nome, unidade: peca.unidade, quantidade: 1.5, custoUnitario: 0, valorUnitario: 15.55 })),
+  });
+  assert.equal(ordem.valor, 346.66);
+  const conclusao = db.concluirOrdem(ordem.id, {
+    confirmarTotal: true,
+    pagamentoInicial: { receberTotal: true, formaPagamento: 'PIX', chaveIdempotencia: 'total-arredondado' },
+  });
+  assert.equal(conclusao.ordem.valor, 346.66);
+  assert.equal(conclusao.ordem.valorRecebido, 346.66);
+  assert.equal(conclusao.ordem.saldoPendente, 0);
+});
+
+test('pagamento inicial inválido não conclui nem grava garantia ou recebimento', () => {
+  for (const valor of [-1, '', 'não-numérico', undefined]) {
+    prepararConta();
+    const { ordem } = criarBase();
+    assert.throws(() => db.concluirOrdem(ordem.id, {
+      confirmarTotal: true,
+      prazoDiasGarantia: 90,
+      pagamentoInicial: { valor, formaPagamento: 'PIX' },
+    }), /valor recebido|maior que zero|número/i);
+    const preservada = db.getOrdem(ordem.id);
+    assert.equal(preservada.dataConclusao, null);
+    assert.equal(preservada.garantia, null);
+    assert.equal(preservada.recebimentos.length, 0);
+  }
+});
+
+test('recebimento novo não oculta legado sem data e regularização explícita não duplica valor', () => {
+  prepararConta();
+  const { ordem } = criarBase();
+  db.concluirOrdem(ordem.id, { confirmarTotal: true });
+  const backup = JSON.parse(db.exportarBackup());
+  const ordemBackup = backup.dados.ordens.find((item) => item.id === ordem.id);
+  ordemBackup.valorRecebidoLegado = 150;
+  ordemBackup.pagamentoLegadoPendenteRevisao = true;
+  db.restaurarBackup(backup);
+
+  const dataHora = new Date().toISOString();
+  db.registrarRecebimento(ordem.id, { valor: 250, dataHora, formaPagamento: 'PIX', chaveIdempotencia: 'restante' });
+  let resumo = db.resumoFinanceiro();
+  assert.equal(db.getOrdem(ordem.id).saldoPendente, 0);
+  assert.equal(resumo.pendenciasLegadas, 1);
+  assert.equal(resumo.recebimentosLegadosPendentes[0].valorRecebidoLegado, 150);
+
+  db.regularizarRecebimentoLegado(ordem.id, { dataHora, formaPagamento: 'PIX', observacao: 'Conferido manualmente' });
+  const regularizada = db.getOrdem(ordem.id);
+  resumo = db.resumoFinanceiro();
+  assert.equal(regularizada.valorRecebidoLegado, 0);
+  assert.equal(regularizada.valorRecebido, 400);
+  assert.equal(regularizada.saldoPendente, 0);
+  assert.equal(resumo.pendenciasLegadas, 0);
+  assert.equal(db.listRecebimentos().reduce((soma, item) => soma + item.valor, 0), 400);
+});
+
 test('filtro inclui todo o último dia em America/Sao_Paulo', () => {
   assert.equal(estaNoPeriodo('2026-09-02T02:59:59.000Z', '2026-09-01', '2026-09-01'), true);
   assert.equal(estaNoPeriodo('2026-09-02T03:00:00.000Z', '2026-09-01', '2026-09-01'), false);
@@ -149,16 +260,21 @@ test('filtro inclui todo o último dia em America/Sao_Paulo', () => {
 test('backup exclui autenticação, valida antes e permite desfazer restauração', () => {
   prepararConta();
   criarBase();
+  db.salvarPrestador({ imagemPerfil: 'data:image/webp;base64,QUJDRA==' });
   const backup = db.exportarBackup();
   assert.equal(backup.includes('somente-teste'), false);
   assert.equal(db.inspecionarBackup(backup).ordens, 1);
+  assert.equal(JSON.parse(backup).prestador.imagemPerfil, 'data:image/webp;base64,QUJDRA==');
 
+  db.salvarPrestador({ imagemPerfil: '' });
   db.criarCliente({ nome: 'Criado depois do backup' });
   assert.equal(db.listClientes().length, 2);
   db.restaurarBackup(backup);
   assert.equal(db.listClientes().length, 1);
+  assert.equal(db.getPrestador().imagemPerfil, 'data:image/webp;base64,QUJDRA==');
   db.restaurarBackupAnterior();
   assert.equal(db.listClientes().length, 2);
+  assert.equal(db.getPrestador().imagemPerfil, '');
   assert.throws(() => db.restaurarBackup('{"invalido":true}'), /backup válido/);
   const inconsistente = JSON.parse(backup);
   inconsistente.dados.ordens[0].clienteId = 'cliente-inexistente';

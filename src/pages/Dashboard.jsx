@@ -85,7 +85,7 @@ export default function Dashboard() {
         <Stat label="Margem bruta estimada das peças" valor={formatMoeda(resumo.margemBrutaPecas)} />
       </div>
 
-      {resumo.pendenciasLegadas > 0 && <p className="legacy-warning">Há {resumo.pendenciasLegadas} OS com valor recebido legado sem data. Ele reduz o saldo atual, mas não entra em nenhum período de caixa até conferência.</p>}
+      {resumo.pendenciasLegadas > 0 && <section className="legacy-warning"><h2>Recebimentos antigos para conferir</h2><p>Esses valores já reduzem o saldo da OS, mas não entram em nenhum período de caixa enquanto estiverem sem data. Informe somente a data e a forma reais do recebimento.</p><div className="legacy-list">{resumo.recebimentosLegadosPendentes.map((ordem) => <div key={ordem.id}><span><strong>{ordem.numero} · {ordem.cliente?.nome || 'Cliente'}</strong><small>{formatMoeda(ordem.valorRecebidoLegado)}</small></span><button className="btn" onClick={() => setModal({ legado: ordem })}>Conferir recebimento</button></div>)}</div></section>}
 
       <div className="management-tabs"><button className={aba === 'CAIXA' ? 'active' : ''} onClick={() => setAba('CAIXA')}>Entradas e saídas</button><button className={aba === 'PRODUCAO' ? 'active' : ''} onClick={() => setAba('PRODUCAO')}>Serviços concluídos</button></div>
 
@@ -107,7 +107,7 @@ export default function Dashboard() {
 
       <GraficoDespesas despesas={resumo.despesas} />
 
-      {modal && <DespesaModal despesa={modal.despesa} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
+      {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
     </div>
   );
 }
@@ -137,6 +137,22 @@ function GraficoDespesas({ despesas }) {
   return <section><p className="section-title">Maiores despesas por categoria</p><p className="section-caption">Distribuição das despesas pagas no período selecionado.</p>
     <div className="card expense-chart-card">{total > 0 ? <><div className="expense-pie" style={{ background: `conic-gradient(${gradiente})` }} role="img" aria-label={`Gráfico de despesas por categoria, total ${formatMoeda(total)}`}><span>{formatMoeda(total)}<small>Total pago</small></span></div><div className="expense-legend">{fatias.map((item) => <div key={item.categoria}><span className="expense-dot" style={{ background: item.cor }} /><p><strong>{item.categoria}</strong><small>{formatMoeda(item.valor)} · {Math.round((item.valor / total) * 100)}%</small></p></div>)}</div></> : <p className="empty-state">Nenhuma despesa paga no período selecionado.</p>}</div>
   </section>;
+}
+
+function RegularizarLegadoModal({ ordem, onClose }) {
+  const [dataHora, setDataHora] = useState('');
+  const [formaPagamento, setFormaPagamento] = useState('PIX');
+  const [observacao, setObservacao] = useState('');
+  const [erro, setErro] = useState('');
+  function salvar() {
+    try {
+      db.regularizarRecebimentoLegado(ordem.id, {
+        dataHora: inputSaoPauloParaISO(dataHora), formaPagamento, observacao,
+      });
+      onClose();
+    } catch (err) { setErro(err.message); }
+  }
+  return <Modal title={`Conferir recebimento de ${ordem.numero}`} onClose={onClose}><p className="modal-copy">O valor de {formatMoeda(ordem.valorRecebidoLegado)} já está considerado como recebido. Esta conferência apenas o transforma em uma entrada datada, sem alterar o total recebido. Se a data real não for conhecida, feche esta tela e mantenha a pendência.</p><div className="form-grid"><div className="field"><label>Data e hora reais</label><input type="datetime-local" required value={dataHora} onChange={(e) => setDataHora(e.target.value)} /></div><div className="field"><label>Forma de pagamento</label><select value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)}>{FORMAS_PAGAMENTO.map((forma) => <option key={forma}>{forma}</option>)}</select></div></div><div className="field"><label>Observação da conferência</label><input value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: conferido no extrato" /></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>Confirmar recebimento antigo</button></Modal>;
 }
 
 function DespesaModal({ despesa, ordens, onClose }) {

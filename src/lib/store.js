@@ -25,7 +25,7 @@ const MENSAGENS_FEEDBACK_ANTERIORES = [
 ];
 
 const PRESTADOR_PADRAO = {
-  nome: '', documento: '', endereco: '', telefone: '', chavePix: '',
+  nome: '', documento: '', endereco: '', telefone: '', chavePix: '', imagemPerfil: '',
   mensagemFeedback: MENSAGEM_FEEDBACK_PADRAO,
   termoGarantia: TERMO_GARANTIA_PADRAO,
 };
@@ -86,6 +86,11 @@ function dataHoraValida(valor, campo = 'a data e hora') {
   const data = valor ? new Date(valor) : new Date();
   if (Number.isNaN(data.getTime())) throw new Error(`Informe ${campo}.`);
   return data.toISOString();
+}
+
+function dataHoraObrigatoria(valor, campo = 'a data e hora') {
+  if (valor === '' || valor === null || valor === undefined) throw new Error(`Informe ${campo}.`);
+  return dataHoraValida(valor, campo);
 }
 
 const normalizarUnidade = (valor) => UNIDADES_PECA.includes(valor) ? valor : 'UNIDADE';
@@ -166,7 +171,7 @@ function normalizarLegado(origem) {
   })) : [];
   const recebimentos = Array.isArray(data.recebimentos) ? data.recebimentos.map((r) => ({
     id: r.id || uid(), ordemServicoId: r.ordemServicoId, valor: dinheiro(r.valor ?? 0, 'o recebimento'),
-    dataHora: dataHoraValida(r.dataHora ?? r.data), formaPagamento: texto(r.formaPagamento) || 'Não informada',
+    dataHora: dataHoraObrigatoria(r.dataHora ?? r.data, 'a data e hora do recebimento'), formaPagamento: texto(r.formaPagamento) || 'Não informada',
     observacao: texto(r.observacao), chaveIdempotencia: r.chaveIdempotencia || null,
   })) : [];
   let sequencia = 1;
@@ -187,13 +192,13 @@ function normalizarLegado(origem) {
       statusAntesCancelamento: o.statusAntesCancelamento || null, dataAbertura: dataHoraValida(o.dataAbertura),
       dataAgendada: o.dataAgendada ? dataHoraValida(o.dataAgendada) : null, dataConclusao: o.dataConclusao ? dataHoraValida(o.dataConclusao) : null,
       dataCancelamento: o.dataCancelamento ? dataHoraValida(o.dataCancelamento) : null, servicoGratuito: Boolean(o.servicoGratuito),
-      valorRecebidoLegado, pagamentoLegadoPendenteRevisao: valorRecebidoLegado > 0 && !recebimentos.some((r) => r.ordemServicoId === o.id),
+      valorRecebidoLegado, pagamentoLegadoPendenteRevisao: valorRecebidoLegado > 0,
     };
   });
   const garantias = Array.isArray(data.garantias) ? data.garantias.map((g) => ({ ...g, id: g.id || uid() })) : [];
   const despesas = Array.isArray(data.despesas) ? data.despesas.map((d) => ({
     id: d.id || uid(), descricao: texto(d.descricao), categoria: texto(d.categoria) || 'Outras despesas', valor: dinheiro(d.valor ?? 0, 'o valor da despesa'),
-    dataHora: dataHoraValida(d.dataHora ?? d.dataPagamento), formaPagamento: texto(d.formaPagamento) || 'Não informada', ordemServicoId: d.ordemServicoId || null, observacao: texto(d.observacao),
+    dataHora: dataHoraObrigatoria(d.dataHora ?? d.dataPagamento, 'a data e hora da despesa'), formaPagamento: texto(d.formaPagamento) || 'Não informada', ordemServicoId: d.ordemServicoId || null, observacao: texto(d.observacao),
   })) : [];
   return { versao: DATA_VERSION, proximoNumeroOS: Math.max(Number(data.proximoNumeroOS) || 1, sequencia), clientes, ordens, garantias, pecas, recebimentos, despesas };
 }
@@ -254,13 +259,110 @@ function montarBackup(prestadorId, data = load(prestadorId)) {
   return { formato: 'bloquinho-backup', versao: DATA_VERSION, exportadoEm: agora(), dados: normalizarLegado(data), prestador: rawPrestador ? normalizarPrestador(JSON.parse(rawPrestador)) : { ...PRESTADOR_PADRAO } };
 }
 
+function exigirColecao(dados, nome) {
+  if (!Object.prototype.hasOwnProperty.call(dados, nome)) throw new Error(`O backup está incompleto: falta a coleção ${nome}.`);
+  if (!Array.isArray(dados[nome])) throw new Error(`A coleção ${nome} do backup está corrompida.`);
+}
+
+function exigirTexto(valor, campo) {
+  if (!texto(valor)) throw new Error(`O backup contém ${campo} ausente ou inválido.`);
+}
+
+function exigirNumero(valor, campo, { zero = true } = {}) {
+  const numero = Number(valor);
+  if (valor === '' || valor === null || valor === undefined || !Number.isFinite(numero) || numero < 0 || (!zero && numero === 0)) {
+    throw new Error(`O backup contém ${campo} inválido.`);
+  }
+}
+
+function exigirData(valor, campo) {
+  if (valor === '' || valor === null || valor === undefined || Number.isNaN(new Date(valor).getTime())) {
+    throw new Error(`O backup contém ${campo} ausente ou inválida.`);
+  }
+}
+
+function validarRegistrosBackup(dados, versao) {
+  const atual = versao === DATA_VERSION;
+  const colecoes = ['clientes', 'ordens', 'garantias', 'pecas', 'recebimentos', 'despesas'];
+  for (const nome of colecoes) {
+    for (const registro of dados[nome]) {
+      if (!registro || typeof registro !== 'object' || Array.isArray(registro)) throw new Error(`A coleção ${nome} contém um registro corrompido.`);
+      exigirTexto(registro.id, `identificador em ${nome}`);
+    }
+  }
+
+  dados.clientes.forEach((cliente) => exigirTexto(cliente.nome, 'nome de cliente'));
+  dados.pecas.forEach((peca) => {
+    exigirTexto(peca.nome, 'nome de peça');
+    if (peca.custo !== undefined) exigirNumero(peca.custo, 'custo de peça');
+    if (peca.precoVenda !== undefined) exigirNumero(peca.precoVenda, 'preço de peça');
+  });
+  dados.ordens.forEach((ordem) => {
+    exigirTexto(ordem.clienteId, 'cliente vinculado à OS');
+    exigirData(ordem.dataAbertura, 'data de abertura da OS');
+    if (ordem.valorServico !== undefined) exigirNumero(ordem.valorServico, 'valor de mão de obra');
+    if (ordem.valor !== undefined) exigirNumero(ordem.valor, 'valor total da OS');
+    if (ordem.valorRecebido !== undefined) exigirNumero(ordem.valorRecebido, 'valor recebido legado');
+    if (ordem.valorRecebidoLegado !== undefined) exigirNumero(ordem.valorRecebidoLegado, 'valor recebido legado');
+    ['dataAgendada', 'dataConclusao', 'dataCancelamento'].forEach((campo) => { if (ordem[campo]) exigirData(ordem[campo], campo); });
+    if (atual && !Array.isArray(ordem.itens)) throw new Error('O backup contém uma OS sem a coleção de itens.');
+    if (ordem.itens !== undefined && !Array.isArray(ordem.itens)) throw new Error('O backup contém itens de OS corrompidos.');
+    (ordem.itens || []).forEach((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('O backup contém item de OS corrompido.');
+      if (atual) exigirTexto(item.id, 'identificador de item da OS');
+      exigirTexto(item.nome, 'nome de item da OS');
+      exigirNumero(item.quantidade, 'quantidade de item', { zero: false });
+      exigirNumero(item.custoUnitario ?? item.custo ?? 0, 'custo unitário de item');
+      exigirNumero(item.valorUnitario ?? item.precoVenda ?? 0, 'preço unitário de item');
+    });
+  });
+  dados.garantias.forEach((garantia) => {
+    exigirTexto(garantia.ordemServicoId, 'OS vinculada à garantia');
+    exigirNumero(garantia.prazoDias, 'prazo de garantia', { zero: false });
+    exigirData(garantia.dataInicio, 'data inicial da garantia');
+    exigirData(garantia.dataVencimento, 'data final da garantia');
+  });
+  dados.recebimentos.forEach((recebimento) => {
+    exigirTexto(recebimento.ordemServicoId, 'OS vinculada ao recebimento');
+    exigirNumero(recebimento.valor, 'valor de recebimento', { zero: false });
+    exigirData(recebimento.dataHora ?? recebimento.data, 'data do recebimento');
+    exigirTexto(recebimento.formaPagamento, 'forma de pagamento do recebimento');
+  });
+  dados.despesas.forEach((despesa) => {
+    exigirTexto(despesa.descricao, 'descrição de despesa');
+    exigirTexto(despesa.categoria, 'categoria de despesa');
+    exigirNumero(despesa.valor, 'valor de despesa', { zero: false });
+    exigirData(despesa.dataHora ?? despesa.dataPagamento, 'data da despesa');
+    exigirTexto(despesa.formaPagamento, 'forma de pagamento da despesa');
+  });
+}
+
+function migrarDadosBackup(backup) {
+  const versao = Number(backup.versao);
+  if (!Number.isInteger(versao) || versao < 1) throw new Error('O backup não informa uma versão válida.');
+  if (versao > DATA_VERSION) throw new Error('O backup foi criado por uma versão mais nova do Bloquinho. Atualize o aplicativo antes de restaurar.');
+  if (!backup.dados || typeof backup.dados !== 'object' || Array.isArray(backup.dados)) throw new Error('Este arquivo não é um backup válido do Bloquinho.');
+
+  const dados = structuredClone(backup.dados);
+  ['clientes', 'ordens', 'garantias', 'pecas'].forEach((nome) => exigirColecao(dados, nome));
+  if (versao === DATA_VERSION) {
+    ['recebimentos', 'despesas'].forEach((nome) => exigirColecao(dados, nome));
+  } else {
+    for (const nome of ['recebimentos', 'despesas']) {
+      if (Object.prototype.hasOwnProperty.call(dados, nome) && !Array.isArray(dados[nome])) throw new Error(`A coleção ${nome} do backup está corrompida.`);
+      if (!Object.prototype.hasOwnProperty.call(dados, nome)) dados[nome] = [];
+    }
+  }
+  validarRegistrosBackup(dados, versao);
+  return { versao, dados };
+}
+
 export function validarBackup(entrada) {
   let backup;
   try { backup = typeof entrada === 'string' ? JSON.parse(entrada) : entrada; } catch { throw new Error('O arquivo não contém JSON válido.'); }
   if (!backup || backup.formato !== 'bloquinho-backup' || !backup.dados) throw new Error('Este arquivo não é um backup válido do Bloquinho.');
-  if (Number(backup.versao || 0) > DATA_VERSION) throw new Error('O backup foi criado por uma versão mais nova do Bloquinho. Atualize o aplicativo antes de restaurar.');
-  const dados = normalizarLegado(backup.dados);
-  if (![dados.clientes, dados.ordens, dados.pecas, dados.recebimentos, dados.despesas].every(Array.isArray)) throw new Error('O backup está incompleto.');
+  const migrado = migrarDadosBackup(backup);
+  const dados = normalizarLegado(migrado.dados);
   const semDuplicados = (registros) => new Set(registros.map((r) => r.id)).size === registros.length;
   if (![dados.clientes, dados.ordens, dados.pecas, dados.garantias, dados.recebimentos, dados.despesas].every(semDuplicados)) throw new Error('O backup contém identificadores duplicados.');
   const clientes = new Set(dados.clientes.map((c) => c.id));
@@ -387,7 +489,7 @@ export const db = {
   excluirOrdem(ordemId) {
     const id = prestadorIdAtual(); const data = load(id); const ordem = data.ordens.find((o) => o.id === ordemId);
     if (!ordem) throw new Error('Atendimento não encontrado.');
-    const possuiFinanceiro = data.recebimentos.some((r) => r.ordemServicoId === ordemId) || Number(ordem.valorRecebidoLegado || 0) > 0;
+    const possuiFinanceiro = data.recebimentos.some((r) => r.ordemServicoId === ordemId) || data.despesas.some((d) => d.ordemServicoId === ordemId) || Number(ordem.valorRecebidoLegado || 0) > 0;
     if (ordem.dataConclusao || possuiFinanceiro || data.garantias.some((g) => g.ordemServicoId === ordemId)) throw new Error('Esta OS possui histórico operacional ou financeiro. Cancele-a para preservar os registros.');
     data.ordens = data.ordens.filter((o) => o.id !== ordemId); data.garantias = data.garantias.filter((g) => g.ordemServicoId !== ordemId); save(id, data);
   },
@@ -410,8 +512,9 @@ export const db = {
     if (total === 0 && !servicoGratuito) throw new Error('Informe um valor ou marque explicitamente que o serviço é gratuito.');
     if (total > 0 && servicoGratuito) throw new Error('Um serviço marcado como gratuito deve ter total igual a zero.');
     let pagamento = null;
-    if (pagamentoInicial && Number(pagamentoInicial.valor) > 0) {
-      const valor = dinheiro(pagamentoInicial.valor, 'o valor recebido');
+    if (pagamentoInicial) {
+      const valor = pagamentoInicial.receberTotal === true ? total : dinheiro(pagamentoInicial.valor, 'o valor recebido');
+      if (valor <= 0) throw new Error('O valor recebido deve ser maior que zero.');
       if (valor > total) throw new Error('O recebimento não pode ser maior que o total da OS.');
       if (!texto(pagamentoInicial.formaPagamento)) throw new Error('Informe a forma de pagamento.');
       pagamento = { id: uid(), ordemServicoId: ordem.id, valor, dataHora: dataHoraValida(pagamentoInicial.dataHora), formaPagamento: texto(pagamentoInicial.formaPagamento), observacao: texto(pagamentoInicial.observacao), chaveIdempotencia: pagamentoInicial.chaveIdempotencia || `conclusao:${ordem.id}` };
@@ -438,6 +541,26 @@ export const db = {
     if (!texto(formaPagamento)) throw new Error('Informe a forma de pagamento.');
     const recebimento = { id: uid(), ordemServicoId: ordemId, valor: valorValidado, dataHora: dataHoraValida(dataHora), formaPagamento: texto(formaPagamento), observacao: texto(observacao), chaveIdempotencia };
     data.recebimentos.push(recebimento); save(id, data); return recebimento;
+  },
+  regularizarRecebimentoLegado(ordemId, { dataHora, formaPagamento, observacao = '' } = {}) {
+    const id = prestadorIdAtual(); const data = load(id); const ordem = data.ordens.find((o) => o.id === ordemId);
+    if (!ordem) throw new Error('Ordem de serviço não encontrada.');
+    const chaveIdempotencia = `legado:${ordemId}`;
+    const existente = data.recebimentos.find((r) => r.chaveIdempotencia === chaveIdempotencia);
+    if (existente) return existente;
+    const valor = dinheiro(ordem.valorRecebidoLegado, 'o valor recebido legado');
+    if (valor <= 0) throw new Error('Esta OS não possui recebimento legado pendente de revisão.');
+    const dataValidada = dataHoraObrigatoria(dataHora, 'a data e hora reais do recebimento');
+    if (!texto(formaPagamento)) throw new Error('Informe a forma de pagamento.');
+    const recebimento = {
+      id: uid(), ordemServicoId: ordemId, valor, dataHora: dataValidada,
+      formaPagamento: texto(formaPagamento), observacao: texto(observacao), chaveIdempotencia,
+    };
+    data.recebimentos.push(recebimento);
+    ordem.valorRecebidoLegado = 0;
+    ordem.pagamentoLegadoPendenteRevisao = false;
+    save(id, data);
+    return recebimento;
   },
   listRecebimentos({ inicio = '', fim = '' } = {}) {
     validarPeriodo(inicio, fim); const data = load(prestadorIdAtual());
@@ -484,12 +607,13 @@ export const db = {
     });
     const despesas = data.despesas.filter((d) => estaNoPeriodo(d.dataHora, inicio, fim)).map((d) => ({ ...d, ordem: data.ordens.find((o) => o.id === d.ordemServicoId) || null }));
     const recebido = arredondarMoeda(recebimentos.reduce((s, r) => s + r.valor, 0)); const despesasPagas = arredondarMoeda(despesas.reduce((s, d) => s + d.valor, 0));
+    const recebimentosLegadosPendentes = ordens.filter((o) => o.pagamentoLegadoPendenteRevisao);
     return {
       osAbertas: ordens.filter((o) => !o.dataConclusao && o.status !== 'CANCELADA').length, concluidasNoPeriodo: concluidas.length,
       valorServicosConcluidos: arredondarMoeda(concluidas.reduce((s, o) => s + o.valor, 0)), recebidoNoPeriodo: recebido, despesasNoPeriodo: despesasPagas,
       saldoMovimentacao: arredondarMoeda(recebido - despesasPagas), totalAReceber: arredondarMoeda(ordens.filter((o) => o.dataConclusao).reduce((s, o) => s + o.saldoPendente, 0)),
       margemBrutaPecas: arredondarMoeda(concluidas.reduce((s, o) => s + o.itens.reduce((m, item) => m + (item.valorUnitario - item.custoUnitario) * item.quantidade, 0), 0)),
-      pendenciasLegadas: ordens.filter((o) => o.pagamentoLegadoPendenteRevisao).length, ordensConcluidas: concluidas, recebimentos, despesas,
+      pendenciasLegadas: recebimentosLegadosPendentes.length, recebimentosLegadosPendentes, ordensConcluidas: concluidas, recebimentos, despesas,
     };
   },
   metricasDoMes() {
@@ -508,7 +632,11 @@ export const db = {
     if (!garantia) throw new Error('Garantia não encontrada.'); garantia.status = 'ACIONADA'; save(id, data); return garantia;
   },
 
-  exportarBackup() { return JSON.stringify(montarBackup(prestadorIdAtual()), null, 2); },
+  exportarBackup() {
+    const backup = montarBackup(prestadorIdAtual());
+    validarBackup(backup);
+    return JSON.stringify(backup, null, 2);
+  },
   inspecionarBackup(entrada) {
     const { backup, dados } = validarBackup(entrada); return { exportadoEm: backup.exportadoEm || null, clientes: dados.clientes.length, ordens: dados.ordens.length, pecas: dados.pecas.length, recebimentos: dados.recebimentos.length, despesas: dados.despesas.length };
   },

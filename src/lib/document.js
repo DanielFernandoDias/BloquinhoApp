@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { formatMoeda, formatData } from './format.js';
+import { arredondarMoeda, calcularTotalItens } from './store.js';
 
 // Gera o PDF do documento de garantia para uma OS concluída.
 // Retorna { doc, blob, file, fileName } — `doc` só é útil se quiser doc.save() direto.
@@ -94,14 +95,16 @@ export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) 
   linha(descLinhas.length * 4.5 + 2);
 
   const itens = Array.isArray(ordem.itens) ? ordem.itens : [];
-  const totalPecas = itens.reduce((soma, item) => soma + Number(item.subtotal ?? Number(item.quantidade || 0) * Number(item.valorUnitario || 0)), 0);
+  const totalPecas = calcularTotalItens(itens);
+  const totalPersistido = Number(ordem.valor);
+  const valorTotal = Number.isFinite(totalPersistido) ? arredondarMoeda(totalPersistido) : arredondarMoeda(valorServico + totalPecas);
   if (itens.length) {
     tituloSecao('Peças e Materiais');
     doc.setFontSize(9);
     itens.forEach((item) => {
       const descricaoItem = `${item.quantidade} ${item.unidade === 'METRO' ? 'm' : item.unidade === 'QUILOGRAMA' ? 'kg' : 'un.'} × ${item.nome}`;
       doc.text(doc.splitTextToSize(descricaoItem, larguraUtil - 38), margem, y);
-      doc.text(formatMoeda(Number(item.subtotal ?? Number(item.quantidade || 0) * Number(item.valorUnitario || 0))), margem + larguraUtil - 30, y, { align: 'right' });
+      doc.text(formatMoeda(arredondarMoeda(Number(item.quantidade || 0) * Number(item.valorUnitario || 0))), margem + larguraUtil - 30, y, { align: 'right' });
       linha(5);
     });
   }
@@ -109,7 +112,7 @@ export function gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }) 
   doc.setFont('helvetica', 'bold');
   campo('Mão de obra', formatMoeda(valorServico));
   if (itens.length) campo('Peças e materiais', formatMoeda(totalPecas));
-  campo('Valor Total', formatMoeda(valorServico + totalPecas));
+  campo('Valor Total', formatMoeda(valorTotal));
   doc.setFont('helvetica', 'normal');
 
   if (ordem.observacoesMateriais || ordem.observacao) {
