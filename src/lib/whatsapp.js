@@ -34,10 +34,18 @@ export function baixarArquivo(file) {
 }
 
 export function abrirWhatsApp({ mensagem, telefone }) {
-  const numero = telefoneParaWhatsApp(telefone);
-  if (!numero) return 'sem-telefone';
-  const janela = window.open(`https://wa.me/${numero}?text=${encodeURIComponent(mensagem || '')}`, '_blank');
+  const link = criarLinkWhatsApp({ mensagem, telefone });
+  if (!link) return 'sem-telefone';
+  const janela = window.open(link, '_blank');
   return janela ? 'aberto' : 'bloqueado';
+}
+
+export function criarLinkWhatsApp({ mensagem, telefone }) {
+  const numero = telefoneParaWhatsApp(telefone);
+  if (!numero) return null;
+  const parametros = new URLSearchParams();
+  parametros.set('text', String(mensagem || '').normalize('NFC'));
+  return `https://wa.me/${numero}?${parametros.toString()}`;
 }
 
 // Baixa o PDF e abre o WhatsApp já na conversa do cliente, com a mensagem pronta.

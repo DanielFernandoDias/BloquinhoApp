@@ -30,7 +30,11 @@ export default function Mobile() {
   const ordensFiltradas = ordens.filter((o) => {
     const termo = `${o.numero} ${o.cliente?.nome} ${o.descricao}`.toLowerCase();
     const correspondeBusca = termo.includes(busca.trim().toLowerCase());
-    const correspondeFiltro = filtro === 'ATIVOS' ? !o.dataConclusao && o.status !== 'CANCELADA' : o.status === filtro;
+    let correspondeFiltro;
+    if (filtro === 'ATIVOS') correspondeFiltro = !o.dataConclusao && o.status !== 'CANCELADA';
+    else if (filtro === 'EM_ANDAMENTO') correspondeFiltro = ['EM_ANDAMENTO', 'AGUARDANDO_PECA'].includes(o.status);
+    else if (filtro === 'AGUARDANDO_PAGAMENTO') correspondeFiltro = Boolean(o.dataConclusao && o.saldoPendente > 0);
+    else correspondeFiltro = o.status === filtro;
     return correspondeBusca && correspondeFiltro;
   });
 
@@ -58,7 +62,7 @@ export default function Mobile() {
       <div className="status-filters">
         {[
           ['ATIVOS', 'Em aberto'], ['NOVO', 'Novos'], ['AGENDADO', 'Agendados'], ['EM_ANDAMENTO', 'Em andamento'],
-          ['AGUARDANDO_PECA', 'Aguardando peça'], ['CONCLUIDA', 'Concluídos'], ['CANCELADA', 'Cancelados'],
+          ['CONCLUIDA', 'Concluídos'], ['AGUARDANDO_PAGAMENTO', 'Aguardando pagamento'], ['CANCELADA', 'Cancelados'],
         ].map(([valor, rotulo]) => <button key={valor} className={filtro === valor ? 'active' : ''} onClick={() => setFiltro(valor)}>{rotulo}</button>)}
       </div>
 

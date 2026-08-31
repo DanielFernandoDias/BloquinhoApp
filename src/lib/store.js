@@ -15,11 +15,30 @@ const TERMO_GARANTIA_PADRAO = `1 – Asseguramos ao cliente acima identificado u
 2 – Essa garantia cobre somente defeitos relacionados ao serviço executado, em condições normais de uso.
 3 – Essa garantia ficará automaticamente cancelada se houver reparo por pessoas não autorizadas, mau uso, quedas, variações de tensão elétrica ou sobrecarga.`;
 
+const MENSAGEM_FEEDBACK_PADRAO = `Obrigado pela confiança no serviço! \u{1F64F}\u{1F3FC}
+Se puder, me ajuda deixando uma avaliação no Google. Isso fortalece muito o meu trabalho.
+\u2B50 Link: https://share.google/OXjxf6f5XxAIKTkJT`;
+
+const MENSAGENS_FEEDBACK_ANTERIORES = [
+  'Olá {cliente}! O serviço {os} foi concluído. Ficamos muito felizes em atender você 🙌 Se puder, deixe um feedback rápido sobre o atendimento — isso ajuda muito o nosso trabalho!',
+  'Olá {cliente}! Segue o comprovante do serviço realizado. Ficamos muito felizes em atender você 🙌 Se puder, deixe um feedback rápido sobre o atendimento — isso ajuda muito o nosso trabalho!',
+];
+
 const PRESTADOR_PADRAO = {
   nome: '', documento: '', endereco: '', telefone: '', chavePix: '',
-  mensagemFeedback: 'Olá {cliente}! O serviço {os} foi concluído. Ficamos muito felizes em atender você 🙌 Se puder, deixe um feedback rápido sobre o atendimento — isso ajuda muito o nosso trabalho!',
+  mensagemFeedback: MENSAGEM_FEEDBACK_PADRAO,
   termoGarantia: TERMO_GARANTIA_PADRAO,
 };
+
+function normalizarPrestador(dados = {}) {
+  const normalizado = { ...PRESTADOR_PADRAO, ...dados };
+  const mensagem = String(dados.mensagemFeedback || '');
+  const avaliacaoCorrompida = mensagem.includes('avaliação no Google') && (mensagem.includes('\uFFFD') || mensagem.includes('ðŸ'));
+  if (!mensagem || MENSAGENS_FEEDBACK_ANTERIORES.includes(mensagem) || avaliacaoCorrompida) {
+    normalizado.mensagemFeedback = MENSAGEM_FEEDBACK_PADRAO;
+  }
+  return normalizado;
+}
 
 const dbKey = (id) => `mei-app-db:${id}`;
 const prestadorKey = (id) => `mei-app-prestador:${id}`;
@@ -232,7 +251,7 @@ function validarPeriodo(inicio, fim) {
 
 function montarBackup(prestadorId, data = load(prestadorId)) {
   const rawPrestador = localStorage.getItem(prestadorKey(prestadorId));
-  return { formato: 'bloquinho-backup', versao: DATA_VERSION, exportadoEm: agora(), dados: normalizarLegado(data), prestador: rawPrestador ? { ...PRESTADOR_PADRAO, ...JSON.parse(rawPrestador) } : { ...PRESTADOR_PADRAO } };
+  return { formato: 'bloquinho-backup', versao: DATA_VERSION, exportadoEm: agora(), dados: normalizarLegado(data), prestador: rawPrestador ? normalizarPrestador(JSON.parse(rawPrestador)) : { ...PRESTADOR_PADRAO } };
 }
 
 export function validarBackup(entrada) {
@@ -265,7 +284,11 @@ export const db = {
   getPrestador() {
     const id = prestadorIdAtual();
     const raw = localStorage.getItem(prestadorKey(id));
-    return raw ? { ...PRESTADOR_PADRAO, ...JSON.parse(raw) } : { ...PRESTADOR_PADRAO };
+    if (!raw) return { ...PRESTADOR_PADRAO };
+    const salvo = JSON.parse(raw);
+    const normalizado = normalizarPrestador(salvo);
+    if (normalizado.mensagemFeedback !== salvo.mensagemFeedback) localStorage.setItem(prestadorKey(id), JSON.stringify(normalizado));
+    return normalizado;
   },
   salvarPrestador(dados) {
     const id = prestadorIdAtual();
@@ -492,7 +515,7 @@ export const db = {
   restaurarBackup(entrada) {
     const id = prestadorIdAtual(); const { backup, dados } = validarBackup(entrada);
     localStorage.setItem(backupKey(id), JSON.stringify(montarBackup(id))); localStorage.setItem(dbKey(id), JSON.stringify(dados));
-    if (backup.prestador && typeof backup.prestador === 'object') localStorage.setItem(prestadorKey(id), JSON.stringify({ ...PRESTADOR_PADRAO, ...backup.prestador }));
+    if (backup.prestador && typeof backup.prestador === 'object') localStorage.setItem(prestadorKey(id), JSON.stringify(normalizarPrestador(backup.prestador)));
     emitirAlteracao(); return db.inspecionarBackup({ ...backup, dados });
   },
   restaurarBackupAnterior() {

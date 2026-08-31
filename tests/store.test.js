@@ -13,6 +13,7 @@ globalThis.localStorage = new LocalStorageMock();
 
 const { auth } = await import('../src/lib/auth.js');
 const { db, estaNoPeriodo } = await import('../src/lib/store.js');
+const { criarLinkWhatsApp } = await import('../src/lib/whatsapp.js');
 
 let conta = 0;
 function prepararConta() {
@@ -36,6 +37,18 @@ function criarBase({ preco = 50, custo = 20, quantidade = 2, maoDeObra = 300 } =
   });
   return { cliente, peca, ordem };
 }
+
+test('mensagem padrão de feedback usa o link solicitado e preserva personalizações', () => {
+  prepararConta();
+  const mensagem = db.getPrestador().mensagemFeedback;
+  assert.match(mensagem, /share\.google\/OXjxf6f5XxAIKTkJT/);
+  assert.match(mensagem, /🙏🏼/);
+  const link = criarLinkWhatsApp({ mensagem, telefone: '(61) 99999-0000' });
+  assert.equal(new URL(link).searchParams.get('text'), mensagem);
+  assert.match(link, /%F0%9F%99%8F%F0%9F%8F%BC/);
+  db.salvarPrestador({ mensagemFeedback: 'Mensagem personalizada' });
+  assert.equal(db.getPrestador().mensagemFeedback, 'Mensagem personalizada');
+});
 
 test('catálogo permanece independente e a OS preserva o preço praticado', () => {
   prepararConta();

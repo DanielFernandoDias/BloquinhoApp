@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CATEGORIAS_DESPESA, db } from '../lib/store.js';
 import {
   agoraInputSaoPaulo, formatDataHora, formatMoeda, inputSaoPauloParaISO,
-  isoParaInputSaoPaulo, statusOSBadgeClass, statusOSLabel, statusPagamentoLabel,
+  isoParaInputSaoPaulo, statusPagamentoLabel,
 } from '../lib/format.js';
 import { auth } from '../lib/auth.js';
 import Modal from '../components/Modal.jsx';
@@ -11,18 +11,18 @@ const FORMAS_PAGAMENTO = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de c
 
 function hojeSaoPaulo() { return agoraInputSaoPaulo().slice(0, 10); }
 function inicioMes() { return `${hojeSaoPaulo().slice(0, 7)}-01`; }
+function formatarDataUTC(data) { return data.toISOString().slice(0, 10); }
 
 export default function Dashboard() {
   const [inicio, setInicio] = useState(inicioMes());
   const [fim, setFim] = useState(hojeSaoPaulo());
-  const [aba, setAba] = useState('PRODUCAO');
+  const [aba, setAba] = useState('CAIXA');
   const [resumo, setResumo] = useState(null);
-  const [vencendo, setVencendo] = useState([]);
   const [modal, setModal] = useState(null);
   const [erro, setErro] = useState('');
 
   function recarregar() {
-    try { setResumo(db.resumoFinanceiro({ inicio, fim })); setVencendo(db.garantiasVencendo(30)); setErro(''); }
+    try { setResumo(db.resumoFinanceiro({ inicio, fim })); setErro(''); }
     catch (err) { setErro(err.message); }
   }
 
@@ -38,23 +38,38 @@ export default function Dashboard() {
 
   function usarHoje() { const hoje = hojeSaoPaulo(); setInicio(hoje); setFim(hoje); }
   function usarMes() { setInicio(inicioMes()); setFim(hojeSaoPaulo()); }
+  function usarSemana() {
+    const hoje = hojeSaoPaulo();
+    const [ano, mes, dia] = hoje.split('-').map(Number);
+    const atual = new Date(Date.UTC(ano, mes - 1, dia));
+    const diasDesdeSegunda = (atual.getUTCDay() + 6) % 7;
+    atual.setUTCDate(atual.getUTCDate() - diasDesdeSegunda);
+    setInicio(formatarDataUTC(atual)); setFim(hoje);
+  }
+  function usarMesPassado() {
+    const [ano, mes] = hojeSaoPaulo().split('-').map(Number);
+    setInicio(formatarDataUTC(new Date(Date.UTC(ano, mes - 2, 1))));
+    setFim(formatarDataUTC(new Date(Date.UTC(ano, mes - 1, 0))));
+  }
   function excluirDespesa(despesa) {
     if (!window.confirm(`Excluir a despesa “${despesa.descricao}” de ${formatMoeda(despesa.valor)}?`)) return;
     try { db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); }
   }
 
   if (!resumo) return <div className="content">Carregando gestão…</div>;
+  const sessao = auth.getSessao();
+  const nomeUsuario = sessao?.nome === 'Conta demo' ? (db.getPrestador().nome || 'usuário') : (sessao?.nome || db.getPrestador().nome || 'usuário');
 
   return (
     <div className="content">
       <section className="dashboard-hero">
-        <div><span className="eyebrow">GESTÃO OPERACIONAL</span><h1>Olá, {auth.getSessao()?.nome?.split(' ')[0]}.</h1><p>Produção e caixa são apurados por suas próprias datas.</p></div>
+        <div><span className="eyebrow">GESTÃO OPERACIONAL</span><h1>Olá, {nomeUsuario}.</h1><p>Produção e caixa são apurados por suas próprias datas.</p></div>
         <div className="hero-orb">{resumo.concluidasNoPeriodo}<small>serviços no período</small></div>
       </section>
 
       <section className="period-filter card">
         <div className="filter-fields"><div className="field"><label>Data inicial</label><input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} /></div><div className="field"><label>Data final</label><input type="date" value={fim} onChange={(e) => setFim(e.target.value)} /></div></div>
-        <div className="filter-shortcuts"><button className="btn" onClick={usarHoje}>Hoje</button><button className="btn" onClick={usarMes}>Este mês</button></div>
+        <div className="filter-shortcuts"><button className="btn" onClick={usarHoje}>Hoje</button><button className="btn" onClick={usarSemana}>Esta semana</button><button className="btn" onClick={usarMes}>Este mês</button><button className="btn" onClick={usarMesPassado}>Mês passado</button></div>
         <p>Datas e horas exibidas em America/Sao_Paulo. O último dia do intervalo está incluído.</p>
       </section>
       {erro && <p className="form-error">{erro}</p>}
@@ -72,7 +87,7 @@ export default function Dashboard() {
 
       {resumo.pendenciasLegadas > 0 && <p className="legacy-warning">Há {resumo.pendenciasLegadas} OS com valor recebido legado sem data. Ele reduz o saldo atual, mas não entra em nenhum período de caixa até conferência.</p>}
 
-      <div className="management-tabs"><button className={aba === 'PRODUCAO' ? 'active' : ''} onClick={() => setAba('PRODUCAO')}>Serviços concluídos</button><button className={aba === 'CAIXA' ? 'active' : ''} onClick={() => setAba('CAIXA')}>Entradas e saídas</button></div>
+      <div className="management-tabs"><button className={aba === 'CAIXA' ? 'active' : ''} onClick={() => setAba('CAIXA')}>Entradas e saídas</button><button className={aba === 'PRODUCAO' ? 'active' : ''} onClick={() => setAba('PRODUCAO')}>Serviços concluídos</button></div>
 
       {aba === 'PRODUCAO' && <section>
         <p className="section-caption">Filtrados pela data de conclusão da OS.</p>
@@ -90,8 +105,7 @@ export default function Dashboard() {
         </tbody></table></div>
       </section>}
 
-      <p className="section-title">Garantias vencendo em até 30 dias</p>
-      <div className="card table-card"><table><thead><tr><th>OS</th><th>Cliente</th><th>Serviço</th><th>Vencimento</th></tr></thead><tbody>{vencendo.map((g) => <tr key={g.id}><td>{g.ordem?.numero}</td><td>{g.cliente?.nome}</td><td>{g.ordem?.descricao}</td><td><span className={`badge ${g.diasRestantes <= 3 ? 'badge-danger' : 'badge-warning'}`}>{g.diasRestantes < 0 ? `vencida há ${Math.abs(g.diasRestantes)} dia(s)` : g.diasRestantes === 0 ? 'vence hoje' : `${g.diasRestantes} dia(s)`}</span></td></tr>)}{vencendo.length === 0 && <tr><td colSpan="4" className="empty-cell">Nenhuma garantia vencendo.</td></tr>}</tbody></table></div>
+      <GraficoDespesas despesas={resumo.despesas} />
 
       {modal && <DespesaModal despesa={modal.despesa} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
     </div>
@@ -100,6 +114,29 @@ export default function Dashboard() {
 
 function Stat({ label, valor, destaque = '' }) {
   return <div className={`stat-card ${destaque}`}><p className="stat-label">{label}</p><p className="stat-value">{valor}</p></div>;
+}
+
+function GraficoDespesas({ despesas }) {
+  const cores = ['#0f6e56', '#d97706', '#2563eb', '#7c3aed', '#dc2626', '#0891b2', '#65a30d', '#c2410c', '#64748b'];
+  const porCategoria = Object.values(despesas.reduce((grupos, despesa) => {
+    const categoria = despesa.categoria || 'Outras despesas';
+    grupos[categoria] = grupos[categoria] || { categoria, valor: 0 };
+    grupos[categoria].valor += Number(despesa.valor || 0);
+    return grupos;
+  }, {})).sort((a, b) => b.valor - a.valor);
+  const total = porCategoria.reduce((soma, item) => soma + item.valor, 0);
+
+  let acumulado = 0;
+  const fatias = porCategoria.map((item, indice) => {
+    const inicio = acumulado;
+    acumulado += total ? (item.valor / total) * 100 : 0;
+    return { ...item, cor: cores[indice % cores.length], inicio, fim: acumulado };
+  });
+  const gradiente = fatias.map((item) => `${item.cor} ${item.inicio}% ${item.fim}%`).join(', ');
+
+  return <section><p className="section-title">Maiores despesas por categoria</p><p className="section-caption">Distribuição das despesas pagas no período selecionado.</p>
+    <div className="card expense-chart-card">{total > 0 ? <><div className="expense-pie" style={{ background: `conic-gradient(${gradiente})` }} role="img" aria-label={`Gráfico de despesas por categoria, total ${formatMoeda(total)}`}><span>{formatMoeda(total)}<small>Total pago</small></span></div><div className="expense-legend">{fatias.map((item) => <div key={item.categoria}><span className="expense-dot" style={{ background: item.cor }} /><p><strong>{item.categoria}</strong><small>{formatMoeda(item.valor)} · {Math.round((item.valor / total) * 100)}%</small></p></div>)}</div></> : <p className="empty-state">Nenhuma despesa paga no período selecionado.</p>}</div>
+  </section>;
 }
 
 function DespesaModal({ despesa, ordens, onClose }) {
