@@ -1,11 +1,28 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { isIP } from 'node:net';
 
 const booleano = z.string().optional().transform((valor) => valor === 'true');
+const proxies = z.string().default('0').transform((valor, contexto) => {
+  if (valor === '0') return false;
+  const enderecos = valor.split(',').map(item => item.trim());
+  const valido = enderecos.every(item => {
+    const partes = item.split('/');
+    const versao = isIP(partes[0]);
+    return versao && partes.length <= 2 && (partes.length === 1 ||
+      (/^\d+$/.test(partes[1]) && Number(partes[1]) > 0 && Number(partes[1]) <= (versao === 4 ? 32 : 128)));
+  });
+  if (!valido) {
+    contexto.addIssue({ code: 'custom', message: 'Use 0 ou IPs/CIDRs explícitos dos proxies confiáveis.' });
+    return z.NEVER;
+  }
+  return enderecos;
+});
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  PORT: z.coerce.number().int().min(1).max(65535).optional(),
   APP_ORIGIN: z.string().url().default('http://localhost:5173'),
   DATABASE_URL: z.string().min(1).optional(),
   MIGRATIONS_DATABASE_URL: z.string().min(1).optional(),
@@ -16,7 +33,7 @@ const schema = z.object({
   MFA_ENCRYPTION_KEY: z.string().min(32),
   SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(168).default(12),
-  TRUST_PROXY: z.coerce.number().int().min(0).max(2).default(0),
+  TRUST_PROXY: proxies,
   DATABASE_SSL: booleano,
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
@@ -37,10 +54,16 @@ export function carregarConfig(ambiente = process.env) {
   }
   const config = resultado.data;
   if (config.NODE_ENV === 'production' && !config.SMTP_HOST) throw new Error('SMTP_HOST é obrigatório em produção.');
+  const origem = new URL(config.APP_ORIGIN);
+  if (origem.username || origem.password || origem.search || origem.hash || origem.pathname !== '/' ||
+      (config.NODE_ENV === 'production' && origem.protocol !== 'https:')) {
+    throw new Error('APP_ORIGIN deve ser uma origem sem caminho ou credenciais e usar HTTPS em produção.');
+  }
   return {
     ambiente: config.NODE_ENV,
-    porta: config.API_PORT,
-    origem: config.APP_ORIGIN,
+    porta: config.PORT ?? config.API_PORT,
+    host: config.NODE_ENV === 'production' || config.PORT !== undefined ? '0.0.0.0' : '127.0.0.1',
+    origem: origem.origin,
     databaseUrl: config.NODE_ENV === 'test' ? config.TEST_DATABASE_URL : config.DATABASE_URL,
     migrationsDatabaseUrl: config.NODE_ENV === 'test'
       ? (config.TEST_MIGRATIONS_DATABASE_URL || config.TEST_DATABASE_URL)

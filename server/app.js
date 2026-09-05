@@ -27,6 +27,23 @@ export function criarAplicacao({ config, pool }) {
     crossOriginEmbedderPolicy: false,
   }));
   app.use(express.json({ limit: '20mb', strict: true }));
+  app.locals.pronto = true;
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store, private');
+    res.set('Pragma', 'no-cache');
+    next();
+  });
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  app.get('/api/ready', async (_req, res) => {
+    try {
+      if (!app.locals.pronto) return res.status(503).json({ status: 'indisponivel' });
+      await pool.query({ text: 'SELECT 1', query_timeout: 2000 });
+      if (!app.locals.pronto) return res.status(503).json({ status: 'indisponivel' });
+      return res.json({ status: 'pronto' });
+    } catch {
+      return res.status(503).json({ status: 'indisponivel' });
+    }
+  });
   app.use(session({
     name: 'bloquinho.sid',
     store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: false }),
@@ -43,12 +60,6 @@ export function criarAplicacao({ config, pool }) {
     },
   }));
 
-  app.use('/api', (_req, res, next) => {
-    res.set('Cache-Control', 'no-store, private');
-    res.set('Pragma', 'no-cache');
-    next();
-  });
-  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', criarRotasAuth({ pool, config, email, auth, csrf }));
   app.use('/api', csrf.csrfSynchronisedProtection);
   app.use('/api/admin', criarRotasAdmin({ pool, config, email, auth }));

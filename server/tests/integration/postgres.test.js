@@ -32,6 +32,7 @@ test('fluxo integrado com PostgreSQL real, isolamento, concorrência e importaç
   t.after(async()=>{await pool.end();await adminDb.end();});
 
   await t.test('401, CSRF, cookies e cache privado', async () => {
+    await request(app).get('/api/ready').expect(200, { status: 'pronto' });
     for (const caminho of ['/api/clientes', '/api/ordens', '/api/financeiro/resumo', '/api/admin/usuarios']) {
       const resposta = await request(app).get(caminho).expect(401);
       assert.match(resposta.headers['cache-control'], /no-store/);
@@ -42,9 +43,12 @@ test('fluxo integrado com PostgreSQL real, isolamento, concorrência e importaç
     const cookie = resposta.headers['set-cookie'].join(';');
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Lax/);
-    const producao = criarAplicacao({ config: { ...config, ambiente: 'production', trustProxy: 1 }, pool });
+    const producao = criarAplicacao({ config: { ...config, ambiente: 'production', trustProxy: ['127.0.0.1', '::1'] }, pool });
     const segura = await request(producao).get('/api/auth/csrf').set('X-Forwarded-Proto', 'https').expect(200);
     assert.match(segura.headers['set-cookie'].join(';'), /Secure/);
+    const naoConfiavel = criarAplicacao({ config: { ...config, ambiente: 'production', trustProxy: ['192.0.2.10'] }, pool });
+    const forjada = await request(naoConfiavel).get('/api/auth/csrf').set('X-Forwarded-Proto', 'https').expect(200);
+    assert.equal(forjada.headers['set-cookie'], undefined);
     const conta = await criarEmpresaUsuario(adminDb, { prefixo: 'csrf' });
     await login(agente, conta.email);
     await agente.post('/api/clientes').send({ nome: 'Sem CSRF' }).expect(403);
