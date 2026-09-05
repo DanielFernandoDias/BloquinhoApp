@@ -8,6 +8,8 @@ O Node.js global encontrado é 22.11.0. Instale o Node.js 24 LTS antes de operar
 
 ## Provisionar os bancos sem expor senhas
 
+Novas senhas e recuperações exigem de 15 a 256 caracteres. Administradores também precisam validar MFA. Senhas existentes não são redefinidas automaticamente.
+
 O arquivo `server/sql/provision-local.psql` cria nomes fixos para dois bancos novos e quatro papéis sem privilégios administrativos. Ele aborta antes da primeira alteração se qualquer nome reservado já existir. Não o adapte para apagar ou substituir objetos existentes.
 
 Primeiro confira os bancos e papéis existentes no pgAdmin ou com comandos somente de leitura:

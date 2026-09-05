@@ -14,7 +14,7 @@ const opcoes = {
 const HASH_FICTICIO = '$argon2id$v=19$m=19456,t=2,p=1$4XRDVhRGMymX3X3QTl4iTA$PdeflCI3xegZz9gCpL36fsgLKIiMT1OD3RVhQNF0v2Q';
 
 export function validarSenha(senha) {
-  if (typeof senha !== 'string' || senha.length < 12) throw validacao('A senha deve ter pelo menos 12 caracteres.');
+  if (typeof senha !== 'string' || senha.length < 15) throw validacao('A senha deve ter pelo menos 15 caracteres.');
   if (senha.length > 256) throw validacao('A senha deve ter no máximo 256 caracteres.');
   return senha;
 }

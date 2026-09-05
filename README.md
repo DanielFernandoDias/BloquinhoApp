@@ -36,7 +36,7 @@ npm run build
 npm audit
 ```
 
-A suíte de integração só executa os cenários PostgreSQL quando `TEST_DATABASE_URL`, `TEST_MIGRATIONS_DATABASE_URL` e `TEST_DATABASE_APP_ROLE` apontam para o banco exclusivo de teste. Nunca aponte essas variáveis para desenvolvimento ou produção.
+A suíte de integração exige `TEST_DATABASE_URL`, `TEST_MIGRATIONS_DATABASE_URL` e `TEST_DATABASE_APP_ROLE` configuradas para o banco exclusivo de teste. Variáveis ausentes ou destino incompatível interrompem a suíte antes das migrations, sem ignorar os testes PostgreSQL. Nunca aponte essas variáveis para desenvolvimento ou produção.
 
 ## Estrutura
 

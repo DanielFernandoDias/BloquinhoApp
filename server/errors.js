@@ -24,6 +24,6 @@ export function tratarErro(erro, req, res, _next) {
   if (erro?.code === '40001' || erro?.code === '40P01') return res.status(409).json({ erro: { codigo: 'CONCORRENCIA', mensagem: 'Os dados foram alterados ao mesmo tempo. Recarregue e tente novamente.' } });
   if (erro?.code === '22P02' || erro?.code === '22003') return res.status(400).json({ erro: { codigo: 'DADOS_INVALIDOS', mensagem: 'Um dos valores informados é inválido.' } });
   const status = erro.status || 500;
-  if (status >= 500) console.error('Erro interno da API:', erro.message);
+  if (status >= 500) console.error('Erro interno da API.');
   return res.status(status).json({ erro: { codigo: erro.codigo || 'ERRO_INTERNO', mensagem: status >= 500 ? 'Não foi possível concluir a operação.' : erro.message, detalhes: erro.detalhes } });
 }

@@ -13,23 +13,27 @@ export function criarPool(config) {
     connectionTimeoutMillis: 5_000,
     application_name: `bloquinho-${config.ambiente}`,
   });
-  pool.on('error', (erro) => console.error('Falha inesperada no pool PostgreSQL:', erro.message));
+  pool.on('error', () => console.error('Falha inesperada no pool PostgreSQL.'));
   return pool;
 }
 
-export async function emTransacao(pool, trabalho, { isolamento = 'READ COMMITTED' } = {}) {
-  const cliente = await pool.connect();
-  try {
-    await cliente.query('BEGIN');
-    await cliente.query(`SET TRANSACTION ISOLATION LEVEL ${isolamento}`);
-    const resultado = await trabalho(cliente);
-    await cliente.query('COMMIT');
-    return resultado;
-  } catch (erro) {
-    await cliente.query('ROLLBACK');
-    throw erro;
-  } finally {
-    cliente.release();
+export async function emTransacao(pool, trabalho, { isolamento = 'READ COMMITTED', repeticoes = 0 } = {}) {
+  for (let tentativa = 0; ; tentativa += 1) {
+    const cliente = await pool.connect();
+    try {
+      await cliente.query('BEGIN');
+      await cliente.query(`SET TRANSACTION ISOLATION LEVEL ${isolamento}`);
+      const resultado = await trabalho(cliente);
+      await cliente.query('COMMIT');
+      return resultado;
+    } catch (erro) {
+      await cliente.query('ROLLBACK');
+      // Somente callbacks sem efeitos externos podem optar por repetição.
+      if (tentativa < repeticoes && ['40001', '40P01'].includes(erro.code)) continue;
+      throw erro;
+    } finally {
+      cliente.release();
+    }
   }
 }
 

@@ -1,4 +1,11 @@
-import { api } from './api.js';
+import { api as requisitar, ApiError } from './api.js';
+
+async function api(caminho, opcoes) {
+  const geracao = geracaoCache;
+  const resultado = await requisitar(caminho, opcoes);
+  if (geracao !== geracaoCache) throw new ApiError('A sessão ou empresa mudou. Recarregue os dados.', { codigo: 'CONTEXTO_ALTERADO' });
+  return resultado;
+}
 
 export const UNIDADES_PECA=['UNIDADE','METRO','QUILOGRAMA'];
 export const CATEGORIAS_DESPESA=['Peças e materiais','Combustível e deslocamento','Ferramentas e manutenção','Serviços de terceiros','Aluguel e estrutura','Água, energia, telefone e internet','Taxas e impostos','Pró-labore','Outras despesas'];

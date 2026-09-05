@@ -13,7 +13,7 @@ import { limparTentativaConta, registrarTentativas, verificarLimites } from '../
 import { criarSessaoLogin, revogarSessoesDoUsuario } from '../services/sessions.js';
 
 const loginSchema = z.object({ email: z.string(), senha: z.string().max(256) });
-const tokenSenhaSchema = z.object({ token: z.string().min(20).max(200), senha: z.string().min(12).max(256) });
+const tokenSenhaSchema = z.object({ token: z.string().min(20).max(200), senha: z.string().min(15).max(256) });
 
 async function empresasDoUsuario(pool, usuarioId) {
   const { rows } = await pool.query(`
