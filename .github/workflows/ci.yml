@@ -1,0 +1,85 @@
+name: Integração PostgreSQL
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, 'feature/integração']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-postgres-temporary
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgres://bloquinho_ci_app:ci-app-temporary@127.0.0.1:5432/bloquinho_ci_test
+      TEST_MIGRATIONS_DATABASE_URL: postgres://bloquinho_ci_migrator:ci-migration-temporary@127.0.0.1:5432/bloquinho_ci_test
+      TEST_DATABASE_APP_ROLE: bloquinho_ci_app
+      SESSION_SECRET: ci-only-session-secret-00000000000000000000000000000000000000000000000000
+      TOKEN_PEPPER: ci-only-token-pepper-00000000000000000000000000000000
+      MFA_ENCRYPTION_KEY: ci-only-mfa-encryption-00000000000000000000000000000000
+      SMTP_HOST: ''
+      TRUST_PROXY: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+          cache: npm
+      - name: Instalação reproduzível
+        run: npm ci
+      - name: Provisionar somente o serviço PostgreSQL temporário
+        env:
+          PGPASSWORD: ci-postgres-temporary
+        run: psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f .github/ci/provision.sql
+      - name: Migrations em banco vazio
+        run: npm run migrate
+      - name: Suíte completa sem testes ignorados
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test -- --test-reporter=tap | tee "$RUNNER_TEMP/tests.tap"
+          node scripts/check-test-results.js "$RUNNER_TEMP/tests.tap"
+      - name: Integração real sem SKIP
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test:integration | tee "$RUNNER_TEMP/integration.tap"
+          node scripts/check-test-results.js "$RUNNER_TEMP/integration.tap"
+      - name: Build de produção
+        run: npm run build
+      - name: SPA e API em produção usando somente o banco de testes
+        run: node scripts/check-production.js
+      - name: Formatação do diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            git diff --check "$BASE_SHA" HEAD
+          else
+            git show --format= --check HEAD
+          fi

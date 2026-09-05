@@ -1,0 +1,42 @@
+\set ON_ERROR_STOP on
+
+\echo Verificando se o provisionamento parou depois de criar os papeis e antes de criar os bancos...
+SELECT (
+  (SELECT count(*) FROM pg_roles
+    WHERE rolname IN ('bloquinho_migrator', 'bloquinho_app', 'bloquinho_test_migrator', 'bloquinho_test')) = 4
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_database WHERE datname IN ('bloquinho_dev', 'bloquinho_test')
+  )
+) AS estado_recuperavel \gset
+
+\if :estado_recuperavel
+  \echo Estado parcial confirmado. Nenhum banco do Bloquinho existe ainda.
+\else
+  \warn O estado atual nao corresponde a uma interrupcao segura na etapa das senhas.
+  \warn Nenhuma alteracao foi executada. Revise os resultados de \du e \l antes de continuar.
+  \quit
+\endif
+
+\echo Defina novamente as quatro senhas locais. O psql nao exibira os caracteres digitados.
+\password bloquinho_migrator
+\password bloquinho_app
+\password bloquinho_test_migrator
+\password bloquinho_test
+
+CREATE DATABASE bloquinho_dev OWNER bloquinho_migrator TEMPLATE template0 ENCODING 'UTF8';
+CREATE DATABASE bloquinho_test OWNER bloquinho_test_migrator TEMPLATE template0 ENCODING 'UTF8';
+
+REVOKE CONNECT, TEMPORARY ON DATABASE bloquinho_dev FROM PUBLIC;
+GRANT CONNECT ON DATABASE bloquinho_dev TO bloquinho_migrator, bloquinho_app;
+REVOKE CONNECT, TEMPORARY ON DATABASE bloquinho_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE bloquinho_test TO bloquinho_test_migrator, bloquinho_test;
+
+\connect bloquinho_dev
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO bloquinho_migrator;
+
+\connect bloquinho_test
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO bloquinho_test_migrator;
+
+\echo Retomada concluida. Preencha o .env local e execute npm run migrate.

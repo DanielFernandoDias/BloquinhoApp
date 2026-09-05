@@ -1,26 +1,23 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { auth } from '../lib/auth.js';
+import { auth } from '../lib/auth-api.js';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const navigate = useNavigate();
 
-  function entrar(e) {
+  async function entrar(e) {
     e.preventDefault();
+    setEnviando(true);
     try {
-      auth.login({ email, senha });
-      navigate('/app');
+      const sessao=await auth.login({ email, senha });
+      navigate(sessao.mfaPendente?'/mfa':sessao.empresaAtivaId?'/app':sessao.administradorSistema?'/admin':'/selecionar-empresa');
     } catch (err) {
       setErro(err.message);
-    }
-  }
-
-  function entrarComoDemo() {
-    auth.entrarComoDemo();
-    navigate('/app');
+    } finally { setEnviando(false); }
   }
 
   return (
@@ -38,15 +35,12 @@ export default function Login() {
           <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
         </div>
         {erro && <p style={{ color: 'var(--danger-text)', fontSize: 13 }}>{erro}</p>}
-        <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} type="submit">Entrar</button>
+        <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} type="submit" disabled={enviando}>{enviando?'Entrando…':'Entrar'}</button>
       </form>
-
-      <button className="btn btn-block" style={{ marginTop: 10 }} onClick={entrarComoDemo}>
-        Entrar como conta demo
-      </button>
-
       <p className="auth-switch">
-        Ainda não tem conta? <Link to="/cadastro">Criar conta</Link>
+        Esqueceu a senha? <Link to="/recuperar-senha">Recuperar acesso</Link>
+      </p><p className="auth-switch">
+        Recebeu um convite? <Link to="/ativar">Ativar conta</Link>
       </p>
       </div>
     </div>

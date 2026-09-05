@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIAS_DESPESA, db } from '../lib/store.js';
+import { CATEGORIAS_DESPESA, db } from '../lib/remote-store.js';
 import {
   agoraInputSaoPaulo, formatDataHora, formatMoeda, inputSaoPauloParaISO,
   isoParaInputSaoPaulo, statusPagamentoLabel,
 } from '../lib/format.js';
-import { auth } from '../lib/auth.js';
+import { auth } from '../lib/auth-api.js';
 import Modal from '../components/Modal.jsx';
 
 const FORMAS_PAGAMENTO = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Transferência', 'Boleto', 'Outro'];
@@ -21,12 +21,12 @@ export default function Dashboard() {
   const [modal, setModal] = useState(null);
   const [erro, setErro] = useState('');
 
-  function recarregar() {
-    try { setResumo(db.resumoFinanceiro({ inicio, fim })); setErro(''); }
+  async function recarregar() {
+    try { setResumo(await db.resumoFinanceiro({ inicio, fim })); setErro(''); }
     catch (err) { setErro(err.message); }
   }
 
-  useEffect(() => { recarregar(); return db.subscribe(recarregar); }, [inicio, fim]);
+  useEffect(() => { let ativo=true;const carregar=async()=>{try{const r=await db.resumoFinanceiro({inicio,fim});if(ativo){setResumo(r);setErro('');}}catch(err){if(ativo)setErro(err.message);}};carregar();const remover=db.subscribe(carregar);return()=>{ativo=false;remover();}; }, [inicio, fim]);
 
   const movimentos = useMemo(() => {
     if (!resumo) return [];
@@ -51,9 +51,9 @@ export default function Dashboard() {
     setInicio(formatarDataUTC(new Date(Date.UTC(ano, mes - 2, 1))));
     setFim(formatarDataUTC(new Date(Date.UTC(ano, mes - 1, 0))));
   }
-  function excluirDespesa(despesa) {
+  async function excluirDespesa(despesa) {
     if (!window.confirm(`Excluir a despesa “${despesa.descricao}” de ${formatMoeda(despesa.valor)}?`)) return;
-    try { db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); }
+    try { await db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); }
   }
 
   if (!resumo) return <div className="content">Carregando gestão…</div>;
@@ -144,9 +144,9 @@ function RegularizarLegadoModal({ ordem, onClose }) {
   const [formaPagamento, setFormaPagamento] = useState('PIX');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState('');
-  function salvar() {
+  async function salvar() {
     try {
-      db.regularizarRecebimentoLegado(ordem.id, {
+      await db.regularizarRecebimentoLegado(ordem.id, {
         dataHora: inputSaoPauloParaISO(dataHora), formaPagamento, observacao,
       });
       onClose();
@@ -162,10 +162,10 @@ function DespesaModal({ despesa, ordens, onClose }) {
   });
   const [erro, setErro] = useState('');
   const campo = (nome, valor) => setDados((atual) => ({ ...atual, [nome]: valor }));
-  function salvar() {
+  async function salvar() {
     try {
       const payload = { ...dados, dataHora: inputSaoPauloParaISO(dados.dataHora), ordemServicoId: dados.ordemServicoId || null };
-      if (despesa) db.atualizarDespesa(despesa.id, payload); else db.criarDespesa(payload);
+      if (despesa) await db.atualizarDespesa(despesa.id, payload); else await db.criarDespesa(payload);
       onClose();
     } catch (err) { setErro(err.message); }
   }

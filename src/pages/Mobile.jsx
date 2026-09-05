@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { calcularTotalItens, calcularTotalOrdem, db, UNIDADES_PECA } from '../lib/store.js';
+import { calcularTotalItens, calcularTotalOrdem, db, UNIDADES_PECA } from '../lib/remote-store.js';
 import {
   agoraInputSaoPaulo, formatData, formatDataHora, formatMoeda, inputSaoPauloParaISO,
   isoParaInputSaoPaulo, statusOSBadgeClass, statusOSLabel, statusPagamentoLabel, unidadeLabel,
@@ -28,8 +28,9 @@ export default function Mobile() {
   }
 
   useEffect(() => {
-    recarregar();
-    return db.subscribe(recarregar);
+    let ativo=true;db.inicializar().then(()=>{if(ativo)recarregar();}).catch((erro)=>window.alert(erro.message));
+    const remover=db.subscribe(recarregar);
+    return ()=>{ativo=false;remover();};
   }, []);
 
   const ordensFiltradas = ordens.filter((o) => {
@@ -43,21 +44,21 @@ export default function Mobile() {
     return correspondeBusca && correspondeFiltro;
   });
 
-  function atualizarStatus(id, status) {
-    try { db.atualizarStatusOrdem(id, status); } catch (erro) { window.alert(erro.message); }
+  async function atualizarStatus(id, status) {
+    try { await db.atualizarStatusOrdem(id, status); } catch (erro) { window.alert(erro.message); }
   }
 
-  function excluirAtendimento(ordem) {
+  async function excluirAtendimento(ordem) {
     if (!window.confirm(`Excluir definitivamente ${ordem.numero}? Os itens da OS serão removidos, mas o cliente e o catálogo serão preservados.`)) return;
-    try { db.excluirOrdem(ordem.id); } catch (erro) { window.alert(erro.message); }
+    try { await db.excluirOrdem(ordem.id); } catch (erro) { window.alert(erro.message); }
   }
 
-  function cancelarAtendimento(ordem) {
+  async function cancelarAtendimento(ordem) {
     const financeiro = ordem.valorRecebido > 0
       ? ` Os ${formatMoeda(ordem.valorRecebido)} já recebidos continuarão no caixa e não haverá estorno automático.`
       : ' Nenhum lançamento financeiro será criado, apagado ou estornado.';
     if (!window.confirm(`Cancelar ${ordem.numero}? O histórico será preservado.${financeiro}`)) return;
-    try { db.cancelarOrdem(ordem.id); } catch (erro) { window.alert(erro.message); }
+    try { await db.cancelarOrdem(ordem.id); } catch (erro) { window.alert(erro.message); }
   }
 
   return (
@@ -171,16 +172,16 @@ function OrdemModal({ ordem = null, clientes, pecas, onClose, onSalvo }) {
   });
   const [erro, setErro] = useState('');
 
-  function salvar() {
+  async function salvar() {
     try {
       let idCliente = clienteId;
       if (novoCliente) {
-        idCliente = db.criarCliente({ nome: nomeCliente, telefone, endereco }).id;
+        idCliente = (await db.criarCliente({ nome: nomeCliente, telefone, endereco })).id;
         setClienteId(idCliente); setNovoCliente(false);
       }
       const enderecoAtendimento = endereco || clientes.find((c) => c.id === idCliente)?.endereco || '';
       const dados = { clienteId: idCliente, descricao, valorServico, itens, endereco: enderecoAtendimento, dataAgendada: inputSaoPauloParaISO(dataAgendada), ...tecnico };
-      if (editando) db.atualizarOrdem(ordem.id, dados); else db.criarOrdem(dados);
+      if (editando) await db.atualizarOrdem(ordem.id, dados); else await db.criarOrdem(dados);
       onSalvo();
     } catch (err) { setErro(err.message); }
   }
@@ -230,16 +231,16 @@ function ItensPecas({ pecas, itens, onChange, onCatalogo }) {
   const peca = pecas.find((item) => item.id === pecaId);
 
   function selecionar(id) { const selecionada = pecas.find((item) => item.id === id); setPecaId(id); setValorUnitario(selecionada ? String(selecionada.precoVenda) : ''); setAtualizarPadrao(false); }
-  function adicionar() {
+  async function adicionar() {
     setErro('');
     if (!peca || Number(quantidade) <= 0 || Number(valorUnitario) < 0) { setErro('Selecione uma peça e informe quantidade e preço válidos.'); return; }
     const item = { id: `item-${Date.now()}-${Math.random()}`, pecaId: peca.id, nome: peca.nome, codigo: peca.codigo, unidade: peca.unidade, quantidade: Number(quantidade), custoUnitario: Number(peca.custo || 0), valorUnitario: Number(valorUnitario || 0) };
-    if (atualizarPadrao && Number(valorUnitario) !== Number(peca.precoVenda)) db.atualizarPeca(peca.id, { precoVenda: valorUnitario });
-    onChange([...itens, item]); onCatalogo(); selecionar(''); setQuantidade('1');
+    try { if (atualizarPadrao && Number(valorUnitario) !== Number(peca.precoVenda)) await db.atualizarPeca(peca.id, { precoVenda: valorUnitario });onChange([...itens, item]);onCatalogo();selecionar('');setQuantidade('1'); }
+    catch(err){setErro(err.message);}
   }
-  function cadastrarPeca() {
+  async function cadastrarPeca() {
     try {
-      const criada = db.criarPeca(novaPeca); onCatalogo(); setNovaPeca({ nome: '', codigo: '', unidade: 'UNIDADE', custo: '', precoVenda: '' }); setCadastrando(false); setErro('');
+      const criada = await db.criarPeca(novaPeca); onCatalogo(); setNovaPeca({ nome: '', codigo: '', unidade: 'UNIDADE', custo: '', precoVenda: '' }); setCadastrando(false); setErro('');
       setPecaId(criada.id); setValorUnitario(String(criada.precoVenda));
     } catch (err) { setErro(err.message); }
   }
@@ -259,7 +260,7 @@ function UnidadesOptions() { return UNIDADES_PECA.map((unidade) => <option key={
 function ClienteModal({ cliente, onClose, onSalvo }) {
   const [dados, setDados] = useState({ nome: cliente?.nome || '', telefone: cliente?.telefone || '', endereco: cliente?.endereco || '' });
   const [erro, setErro] = useState('');
-  function salvar() { try { if (cliente) db.atualizarCliente(cliente.id, dados); else db.criarCliente(dados); onSalvo(); } catch (err) { setErro(err.message); } }
+  async function salvar() { try { if (cliente) await db.atualizarCliente(cliente.id, dados); else await db.criarCliente(dados); onSalvo(); } catch (err) { setErro(err.message); } }
   return <Modal title={cliente ? 'Editar cliente' : 'Novo cliente'} onClose={onClose}><div className="field"><label>Nome</label><input value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} /></div><div className="field"><label>Telefone / WhatsApp</label><input value={dados.telefone} onChange={(e) => setDados({ ...dados, telefone: e.target.value })} placeholder="(61) 99999-0000" /></div><div className="field"><label>Endereço</label><input value={dados.endereco} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} /></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>Salvar cliente</button></Modal>;
 }
 
@@ -267,8 +268,8 @@ function PecasModal({ pecas, onClose }) {
   const vazia = { nome: '', codigo: '', unidade: 'UNIDADE', custo: '', precoVenda: '' };
   const [dados, setDados] = useState(vazia); const [editando, setEditando] = useState(null); const [erro, setErro] = useState('');
   function selecionar(peca) { setEditando(peca.id); setDados({ nome: peca.nome, codigo: peca.codigo, unidade: peca.unidade, custo: String(peca.custo), precoVenda: String(peca.precoVenda) }); setErro(''); }
-  function salvar() { try { if (editando) db.atualizarPeca(editando, dados); else db.criarPeca(dados); setEditando(null); setDados(vazia); setErro(''); } catch (err) { setErro(err.message); } }
-  function excluir(peca) { if (!window.confirm(`Excluir “${peca.nome}” do catálogo? Itens já registrados em OS continuarão preservados.`)) return; try { db.excluirPeca(peca.id); if (editando === peca.id) { setEditando(null); setDados(vazia); } } catch (err) { setErro(err.message); } }
+  async function salvar() { try { if (editando) await db.atualizarPeca(editando, dados); else await db.criarPeca(dados); setEditando(null); setDados(vazia); setErro(''); } catch (err) { setErro(err.message); } }
+  async function excluir(peca) { if (!window.confirm(`Excluir “${peca.nome}” do catálogo? Itens já registrados em OS continuarão preservados.`)) return; try { await db.excluirPeca(peca.id); if (editando === peca.id) { setEditando(null); setDados(vazia); } } catch (err) { setErro(err.message); } }
   const catalogo = db.listPecas();
   return <Modal title="Peças e materiais" onClose={onClose} wide><p className="modal-copy">O catálogo é independente. Cada OS guarda uma cópia do nome, unidade, custo e preço praticados.</p><div className="form-grid"><div className="field"><label>Nome</label><input value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} /></div><div className="field"><label>Código / referência</label><input value={dados.codigo} onChange={(e) => setDados({ ...dados, codigo: e.target.value })} /></div><div className="field"><label>Unidade</label><select value={dados.unidade} onChange={(e) => setDados({ ...dados, unidade: e.target.value })}><UnidadesOptions /></select></div><div className="field"><label>Custo unitário (R$)</label><input type="number" min="0" step="0.01" value={dados.custo} onChange={(e) => setDados({ ...dados, custo: e.target.value })} /></div><div className="field"><label>Venda padrão (R$)</label><input type="number" min="0" step="0.01" value={dados.precoVenda} onChange={(e) => setDados({ ...dados, precoVenda: e.target.value })} /></div></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>{editando ? 'Salvar peça' : 'Cadastrar peça'}</button>{editando && <button className="text-button" onClick={() => { setEditando(null); setDados(vazia); }}>Cancelar edição</button>}
     <div className="catalog-list">{catalogo.map((peca) => <div className="catalog-row" key={peca.id}><div><strong>{peca.nome}</strong><small>{peca.codigo ? `${peca.codigo} · ` : ''}{unidadeLabel(peca.unidade)} · Custo {formatMoeda(peca.custo)} · Venda {formatMoeda(peca.precoVenda)}</small></div><button className="action-link" onClick={() => selecionar(peca)}>Editar</button><button onClick={() => excluir(peca)} aria-label={`Excluir ${peca.nome}`}>×</button></div>)}{catalogo.length === 0 && <p className="parts-empty">Nenhuma peça cadastrada.</p>}</div>
@@ -281,11 +282,11 @@ function ConcluirOSModal({ ordem, onClose }) {
   const [formaPagamento, setFormaPagamento] = useState('PIX'); const [valorRecebido, setValorRecebido] = useState(''); const [dataHora, setDataHora] = useState(agoraInputSaoPaulo());
   const [resultado, setResultado] = useState(null); const [statusEnvio, setStatusEnvio] = useState(null); const [erro, setErro] = useState(''); const [salvando, setSalvando] = useState(false);
   const totalPecas = calcularTotalItens(ordem.itens); const total = calcularTotalFormulario(valorServico, ordem.itens);
-  function salvar() {
+  async function salvar() {
     if (salvando) return; setSalvando(true); setErro('');
     try {
       const inicial = pagamento === 'PENDENTE' ? null : { valor: pagamento === 'PARCIAL' ? valorRecebido : undefined, receberTotal: pagamento === 'PAGO', formaPagamento, dataHora: inputSaoPauloParaISO(dataHora), chaveIdempotencia: `conclusao:${ordem.id}` };
-      const r = db.concluirOrdem(ordem.id, { prazoDiasGarantia: comGarantia ? prazo : null, valorServico, servicoGratuito, confirmarTotal, pagamentoInicial: inicial });
+      const r = await db.concluirOrdem(ordem.id, { prazoDiasGarantia: comGarantia ? Number(prazo) : null, valorServico, servicoGratuito, confirmarTotal, pagamentoInicial: inicial });
       setResultado(r); const prestador = db.getPrestador(); setStatusEnvio(abrirWhatsApp({ mensagem: montarMensagem(prestador.mensagemFeedback, r.cliente, r.ordem), telefone: r.cliente?.telefone }));
     } catch (err) { setErro(err.message); } finally { setSalvando(false); }
   }
@@ -308,7 +309,7 @@ function PosConclusao({ ordem, garantia, clienteInicial, statusInicial = null, o
   function abrir() { setStatus(abrirWhatsApp({ mensagem, telefone: cliente?.telefone })); }
   function documento() { try { const { file } = gerarDocumentoGarantia({ prestador, cliente, ordem, garantia }); baixarArquivo(file); setDocumentoStatus('ok'); } catch (err) { console.error(err); setDocumentoStatus('erro'); } }
   async function copiar() { try { await navigator.clipboard.writeText(mensagem); } catch { const area = document.createElement('textarea'); area.value = mensagem; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove(); } setCopiado(true); }
-  function corrigirTelefone() { try { const atualizado = db.atualizarCliente(cliente.id, { telefone }); setCliente(atualizado); setStatus(null); } catch { setStatus('erro-telefone'); } }
+  async function corrigirTelefone() { try { const atualizado = await db.atualizarCliente(cliente.id, { telefone }); setCliente(atualizado); setStatus(null); } catch { setStatus('erro-telefone'); } }
   return <div><p className="modal-copy">Conclusão salva em {formatDataHora(ordem.dataConclusao)}. O envio só acontece depois da sua confirmação no WhatsApp.</p>{garantia && <p className="notice-inline">Garantia registrada até {formatData(garantia.dataVencimento)}.</p>}
     <button className="btn btn-primary btn-block" onClick={abrir}>Abrir WhatsApp novamente</button><button className="btn btn-block spaced-button" onClick={documento}>Baixar documento do serviço{garantia ? ' e garantia' : ''}</button><button className="btn btn-block spaced-button" onClick={copiar}>{copiado ? 'Mensagem copiada ✓' : 'Copiar mensagem'}</button>
     {status === 'aberto' && <p className="success-copy">WhatsApp aberto com a mensagem pronta. Confira e confirme o envio.</p>}{status === 'bloqueado' && <p className="warning-copy">O navegador bloqueou a abertura. Libere pop-ups ou use “Abrir WhatsApp novamente”. A OS continua concluída.</p>}{status === 'sem-telefone' && <p className="warning-copy">Telefone ausente ou inválido. Corrija abaixo; a OS continua concluída.</p>}{documentoStatus === 'erro' && <p className="warning-copy">Não foi possível gerar o documento. A conclusão e o financeiro continuam salvos.</p>}{documentoStatus === 'ok' && <p className="success-copy">Documento baixado. O wa.me não permite anexá-lo automaticamente.</p>}
@@ -319,6 +320,6 @@ function PosConclusao({ ordem, garantia, clienteInicial, statusInicial = null, o
 function RecebimentoModal({ ordem, onClose }) {
   const [valor, setValor] = useState(String(ordem.saldoPendente)); const [dataHora, setDataHora] = useState(agoraInputSaoPaulo()); const [formaPagamento, setFormaPagamento] = useState('PIX'); const [observacao, setObservacao] = useState(''); const [erro, setErro] = useState(''); const [salvando, setSalvando] = useState(false);
   const chave = useMemo(() => `recebimento:${ordem.id}:${Date.now()}:${Math.random()}`, [ordem.id]);
-  function salvar() { if (salvando) return; setSalvando(true); try { db.registrarRecebimento(ordem.id, { valor, dataHora: inputSaoPauloParaISO(dataHora), formaPagamento, observacao, chaveIdempotencia: chave }); onClose(); } catch (err) { setErro(err.message); setSalvando(false); } }
+  async function salvar() { if (salvando) return; setSalvando(true); try { await db.registrarRecebimento(ordem.id, { valor, dataHora: inputSaoPauloParaISO(dataHora), formaPagamento, observacao, chaveIdempotencia: chave }); onClose(); } catch (err) { setErro(err.message); setSalvando(false); } }
   return <Modal title={`Receber ${ordem.numero}`} onClose={onClose}><div className="order-value-summary"><span>Total da OS</span><strong>{formatMoeda(ordem.valor)}</strong><span>Já recebido</span><strong>{formatMoeda(ordem.valorRecebido)}</strong><span>Saldo atual</span><strong>{formatMoeda(ordem.saldoPendente)}</strong></div><div className="field"><label>Valor recebido (R$)</label><input type="number" min="0.01" max={ordem.saldoPendente} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} /></div><div className="form-grid"><div className="field"><label>Data e hora</label><input type="datetime-local" value={dataHora} onChange={(e) => setDataHora(e.target.value)} /></div><div className="field"><label>Forma de pagamento</label><select value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)}>{FORMAS_PAGAMENTO.map((forma) => <option key={forma}>{forma}</option>)}</select></div></div><div className="field"><label>Observação opcional</label><input value={observacao} onChange={(e) => setObservacao(e.target.value)} /></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando...' : 'Registrar recebimento'}</button></Modal>;
 }

@@ -1,19 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { db } from '../lib/store.js';
-import { assinatura } from '../lib/subscription.js';
+import { db } from '../lib/remote-store.js';
 import bloquinho from '../assets/Bloquinho.png';
 
 export default function Onboarding() {
   const [dados, setDados] = useState(() => db.getPrestador());
   const [etapa, setEtapa] = useState(1);
   const navigate = useNavigate();
+  useEffect(()=>{db.inicializar().then(()=>setDados(db.getPrestador())).catch(e=>window.alert(e.message));},[]);
   const campo = (key, value) => setDados((atual) => ({ ...atual, [key]: value }));
 
-  function finalizar() {
-    db.salvarPrestador(dados);
-    assinatura.concluirOnboarding();
-    navigate('/app');
+  async function finalizar() {
+    try { await db.salvarPrestador(dados); navigate('/app'); }
+    catch (erro) { window.alert(erro.message); }
   }
 
   return (

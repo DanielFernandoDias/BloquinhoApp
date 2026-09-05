@@ -1,0 +1,42 @@
+\set ON_ERROR_STOP on
+
+\echo Verificando se os nomes reservados do Bloquinho estao livres...
+SELECT (
+  EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('bloquinho_migrator', 'bloquinho_app', 'bloquinho_test_migrator', 'bloquinho_test'))
+  OR EXISTS (SELECT 1 FROM pg_database WHERE datname IN ('bloquinho_dev', 'bloquinho_test'))
+) AS objetos_existentes \gset
+
+\if :objetos_existentes
+  \warn Um ou mais papeis ou bancos do Bloquinho ja existem. Nenhuma alteracao foi executada.
+  \warn Revise os objetos existentes e siga o procedimento manual documentado; nao apague nem redefina bancos automaticamente.
+  \quit
+\endif
+
+CREATE ROLE bloquinho_migrator LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+CREATE ROLE bloquinho_app LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+CREATE ROLE bloquinho_test_migrator LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+CREATE ROLE bloquinho_test LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+\echo Defina senhas locais diferentes. O psql nao exibira os caracteres digitados.
+\password bloquinho_migrator
+\password bloquinho_app
+\password bloquinho_test_migrator
+\password bloquinho_test
+
+CREATE DATABASE bloquinho_dev OWNER bloquinho_migrator TEMPLATE template0 ENCODING 'UTF8';
+CREATE DATABASE bloquinho_test OWNER bloquinho_test_migrator TEMPLATE template0 ENCODING 'UTF8';
+
+REVOKE CONNECT, TEMPORARY ON DATABASE bloquinho_dev FROM PUBLIC;
+GRANT CONNECT ON DATABASE bloquinho_dev TO bloquinho_migrator, bloquinho_app;
+REVOKE CONNECT, TEMPORARY ON DATABASE bloquinho_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE bloquinho_test TO bloquinho_test_migrator, bloquinho_test;
+
+\connect bloquinho_dev
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO bloquinho_migrator;
+
+\connect bloquinho_test
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO bloquinho_test_migrator;
+
+\echo Provisionamento concluido. Preencha o .env local e execute npm run migrate.
