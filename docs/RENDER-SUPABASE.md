@@ -106,6 +106,8 @@ SMTP não é usado no Render Free. Defina `EMAIL_PROVIDER=resend`, `RESEND_API_K
 
 Em desenvolvimento, `EMAIL_PROVIDER=local` captura mensagens em `.local/mailbox`. `EMAIL_PROVIDER=smtp` continua disponível para ambientes que realmente suportem SMTP. Não crie uma conta Resend nesta etapa e não inclua uma chave real.
 
+O bootstrap inicial grava somente o hash do token. Se a entrega falhar, a conta permanece pendente e o procedimento controlado pode ser repetido com `npm run admin:bootstrap -- --nome "..." --email "..." --reenviar`. Essa opção é um **reenvio deliberado**, não uma operação idempotente: invalida os tokens anteriores, registra `ADMIN_ATIVACAO_REENVIADA` e envia novo conteúdo com nova chave de idempotência. Nunca copie o link ou token para logs, terminal ou chat.
+
 ## Migrations manuais
 
 O Render Free não possui pre-deploy command. O workflow `Migrations homologação Render` é manual (`workflow_dispatch`) e exige a escolha `render-homologacao` e a frase `MIGRAR-HOMOLOGACAO`. Armazene `MIGRATIONS_DATABASE_URL` e `MIGRATIONS_DATABASE_APP_ROLE` no Environment Secret `homologacao` do GitHub. O workflow usa somente migrations `up`, recusa hosts locais e bancos com nomes de desenvolvimento/teste e exibe apenas host, porta, banco e quantidade aplicada. Não roda em pushes, não usa o PostgreSQL local e não coloca a conta migrator no Render.
