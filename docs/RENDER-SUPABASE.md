@@ -9,6 +9,9 @@ No painel do Supabase, desative a Data API em **Integrations → Data API**. A a
 Execute a configuração de privilégios com a conta administrativa do projeto, após criar o banco e antes de aplicar migrations. Os nomes são exemplos; escolha nomes locais ao projeto. O SQL Editor do Supabase é o único lugar onde as senhas devem ser definidas: use senhas fortes, distintas e geradas pelo cofre, sem colocá-las em arquivo, Git, terminal, log ou chat.
 
 ```sql
+-- Execute antes de qualquer migration.
+create extension if not exists pgcrypto;
+
 -- Conta limitada usada somente pelo processo web.
 create role bloquinho_homolog_app login password '<GERAR-E-INSERIR-SOMENTE-NO-SQL-EDITOR>' nosuperuser nocreatedb nocreaterole noinherit;
 -- Conta proprietária usada somente por migrations manuais.
@@ -21,6 +24,9 @@ revoke create on schema public from anon, authenticated, service_role;
 
 -- Migrations concede os privilégios mínimos após criar as tabelas.
 grant connect on database postgres to bloquinho_homolog_migrator, bloquinho_homolog_app;
+revoke create on schema public from public;
+revoke create on schema public from bloquinho_homolog_app;
+grant usage, create on schema public to bloquinho_homolog_migrator;
 ```
 
 Se o plano/projeto não permitir `CREATE ROLE`, pare e use os papéis de banco fornecidos pelo Supabase somente depois de revogar os acessos da Data API e confirmar que não têm `SUPERUSER`, `BYPASSRLS`, `CREATEDB` ou `CREATEROLE`. Não contorne a limitação com `service_role` no Render.
@@ -64,6 +70,8 @@ where rolname in ('bloquinho_homolog_app', 'bloquinho_homolog_migrator');
 
 O resultado esperado para ambos é `rolcanlogin = true` e `false` nas quatro colunas de privilégio. Se qualquer conexão ou verificação falhar, interrompa a homologação; não use `service_role` como substituto.
 
+As migrations `001_initial` e `002_app_permissions` devem ser executadas com `MIGRATIONS_DATABASE_URL` apontando somente para o migrador. A primeira cria o schema (e a extensão, de forma idempotente); a segunda concede acesso de dados ao papel da aplicação e revoga seu acesso a `pgmigrations`. Depois, teste a aplicação com `DATABASE_URL` usando apenas o papel da aplicação: ela deve consultar e alterar dados do domínio, não deve criar tabelas, executar migrations ou ler `pgmigrations`. O procedimento de homologação registra esses dois testes sem revelar URLs ou senhas.
+
 O papel da aplicação não recebe `BYPASSRLS`, `CREATEDB`, `CREATEROLE`, `SUPERUSER` nem privilégios administrativos. As migrations permanecem responsáveis pelo schema e pelos privilégios das tabelas; não remova as colunas `empresa_id`, chaves compostas ou verificações existentes.
 
 ## Conexões e SSL
@@ -86,7 +94,7 @@ NODE_ENV: production
 
 O Render fornece `PORT`; o servidor usa essa porta, escuta em `0.0.0.0` e serve a SPA compilada, a API e a autenticação na mesma origem. `APP_ORIGIN` deve ser a URL HTTPS pública sem caminho, query ou credenciais.
 
-O [Render termina TLS no load balancer e encaminha HTTP ao serviço](https://render.com/docs/web-services). O Render não documenta, para um serviço individual, uma faixa de IP de proxy estável que possa ser colocada com segurança em `trust proxy`; por isso este repositório não afirma um valor pronto de `TRUST_PROXY`. Mantenha `TRUST_PROXY=0` até a primeira homologação e trate a configuração como bloqueio de deploy: pela URL pública, verifique `req.secure`, o IP observado e o rate limit; só então configure uma lista explícita de IPs/CIDRs reais fornecida pelo provedor. Se esses endereços não puderem ser obtidos e mantidos, não habilite o serviço. Nunca use `true`, contagem de saltos, `0.0.0.0/0`, `::/0` ou faixa de exemplo, pois o Express alerta que contagem de saltos pode aceitar cabeçalhos forjados quando o caminho varia ([guia do Express](https://expressjs.com/en/guide/behind-proxies.html)). A verificação local usa `TRUST_PROXY=127.0.0.1,::1`; cabeçalhos diretos de outros IPs não são confiáveis.
+O [Render termina TLS no load balancer e encaminha HTTP ao serviço](https://render.com/docs/web-services). O Render não documenta, para um serviço individual, uma faixa de IP de proxy estável que possa ser colocada com segurança em `trust proxy`; por isso este repositório não afirma um valor pronto de `TRUST_PROXY` e o destino fica bloqueado para autenticação/deploy. Pela URL pública, será necessário obter os endereços reais, configurar uma lista explícita de IPs/CIDRs fornecida pelo provedor e verificar `req.secure`, o IP observado e o rate limit. Se isso não puder ser obtido e mantido, não habilite o serviço. Nunca use `0` como configuração de publicação, `true`, contagem de saltos, `0.0.0.0/0`, `::/0` ou faixa de exemplo, pois o Express alerta que contagem de saltos pode aceitar cabeçalhos forjados quando o caminho varia ([guia do Express](https://expressjs.com/en/guide/behind-proxies.html)). A verificação local usa `TRUST_PROXY=127.0.0.1,::1`; cabeçalhos diretos de outros IPs não são confiáveis.
 
 O `/api/health` mede somente a vida do processo. O `/api/ready` consulta `SELECT 1`, não cria sessão e não expõe host, usuário ou erro. SIGTERM retira a prontidão, drena o listener e encerra o pool.
 

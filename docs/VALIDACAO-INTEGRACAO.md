@@ -115,3 +115,11 @@ O histórico divergente manteve total de R$ 346,65 e subtotal original de R$ 23,
 - Validar documento da OS, abertura do WhatsApp e limpeza visual dos dados, incluindo navegação e recarga após troca de empresa.
 - Revisar as correções locais. O commit remoto original continua sendo o estado que apresentou falha; nenhum resultado deste relatório autoriza merge desse commit sem as correções.
 - Após completar a validação, obter autorização explícita para eventual commit/push ou merge. O backup operacional real permanece fora do escopo autorizado.
+
+### Checklist adicional desta preparação Render/Supabase
+
+- [ ] No SQL Editor, executar `CREATE EXTENSION IF NOT EXISTS pgcrypto`, revogar `CREATE` de `PUBLIC` e conceder `USAGE, CREATE` somente ao migrador.
+- [ ] Executar as migrations `001_initial` e `002_app_permissions` com o papel migrator e confirmar que o papel da aplicação não cria tabelas nem lê `pgmigrations`.
+- [ ] Confirmar, em URL pública de homologação, proxy explicitamente confiável antes de autenticar; cabeçalhos `X-Forwarded-*` forjados devem continuar sem efeito.
+- [ ] Executar bootstrap do administrador com e-mail sintético; simular falha de rede e reenviar a ativação pendente sem expor token, senha ou segredo.
+- [ ] Repetir o roteiro manual do MVP, incluindo documento da OS, WhatsApp sem envio automático, logout, recarga e troca de empresa.

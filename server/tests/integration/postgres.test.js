@@ -30,6 +30,11 @@ test('fluxo integrado com PostgreSQL real, isolamento, concorrência e importaç
   await runner({databaseUrl:process.env.TEST_MIGRATIONS_DATABASE_URL,dir:migrations,direction:'up',migrationsTable:'pgmigrations',checkOrder:true,singleTransaction:true});
   const adminDb=new pg.Pool({connectionString:process.env.TEST_MIGRATIONS_DATABASE_URL,max:3});const pool=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL,max:10});const app=criarAplicacao({config,pool});
   t.after(async()=>{await pool.end();await adminDb.end();});
+  const privilegios = await pool.query(`select has_schema_privilege(current_user, 'public', 'CREATE') as pode_criar, has_table_privilege(current_user, 'pgmigrations', 'SELECT') as pode_ler_migrations`);
+  assert.equal(privilegios.rows[0].pode_criar, false);
+  assert.equal(privilegios.rows[0].pode_ler_migrations, false);
+  await assert.rejects(pool.query('create table public.nao_deve_existir (id integer)'));
+  await assert.rejects(pool.query('select 1 from pgmigrations'));
 
   await t.test('401, CSRF, cookies e cache privado', async () => {
     await request(app).get('/api/ready').expect(200, { status: 'pronto' });
