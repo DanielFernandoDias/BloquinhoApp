@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: bloquinho-homologacao
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.20.0
+      - key: APP_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_CERT
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_POOL_MAX
+        value: "5"
+      - key: DATABASE_APP_ROLE
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: TOKEN_PEPPER
+        sync: false
+      - key: MFA_ENCRYPTION_KEY
+        sync: false
+      - key: TRUST_PROXY
+        value: render-single-proxy
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_API_URL
+        value: https://api.resend.com/emails
+      - key: SMTP_FROM
+        sync: false
+      - key: SESSION_IDLE_MINUTES
+        value: "30"
+      - key: SESSION_ABSOLUTE_HOURS
+        value: "12"

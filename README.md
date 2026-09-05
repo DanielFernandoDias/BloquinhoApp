@@ -62,3 +62,5 @@ Os módulos locais antigos em `src/lib/store.js`, `src/lib/auth.js` e `src/lib/s
 Consulte também o [Guia operacional do MVP](docs/OPERACAO-MVP.md). Esta implementação local ainda precisa da validação integrada com os bancos dedicados e não equivale a autorização para importar dados reais ou publicar o sistema.
 
 Consulte os [resultados de validação e checklist manual pendente](docs/VALIDACAO-INTEGRACAO.md) e o [plano de hospedagem, CI e rollback](docs/HOSPEDAGEM.md). Para produção, configure `NODE_ENV=production`, compile com `npm run build` e use `npm start`; a plataforma pode fornecer `PORT`. `TRUST_PROXY` aceita somente `0` ou IPs/CIDRs explícitos de proxies confiáveis.
+
+Para preparar homologação gratuita sem deploy, consulte [Render + Supabase](docs/RENDER-SUPABASE.md) e [render.yaml](render.yaml). O Blueprint não contém segredos; migrations Supabase são manuais e ficam fora do processo web.
