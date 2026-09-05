@@ -1,5 +1,28 @@
 # Validação da integração — 05/09/2026
 
+## Continuação: hospedagem e Draft PR
+
+As seis correções da validação abaixo foram commitadas em `2b74bb8` e enviadas para `feature/integração` após autorização. Foram conferidas novamente e preservadas. O registro original abaixo descreve o estado anterior a esse commit.
+
+Na continuação, sobre `2b74bb8`, foram adicionados `npm start`, precedência de PORT, bind em 0.0.0.0 para hospedagem, encerramento idempotente por SIGTERM, endpoint de prontidão PostgreSQL separado da vida e configuração explícita de proxies por IP/CIDR. Produção exige origem HTTPS. O CI usa PostgreSQL temporário com papéis separados e migrations do zero, instalação com lockfile, testes sem ignorados, build e verificação do diff. Consulte [Hospedagem e rollback](HOSPEDAGEM.md).
+
+Validação local desta continuação: Node 24.20.0 e PostgreSQL 18.6; `bloquinho_test` separado de `bloquinho_dev`; `npm.cmd test` com **45 aprovados, 0 falhos e 0 ignorados**; `npm.cmd run test:integration` com **12 aprovados, 0 falhos e 0 ignorados**; build e diff aprovados; audit com **zero vulnerabilidades**. O smoke `node scripts/check-production.js` comprovou que o Express serve a SPA compilada e a API, e que a prontidão consulta o PostgreSQL de testes. Cookie Secure foi testado com proxy explicitamente confiável e cabeçalho HTTPS forjado vindo de endereço não confiável foi recusado para emissão do cookie.
+
+O workflow foi preparado; seu resultado remoto deve ser consultado no Draft PR. Proteções/required checks do repositório não foram alterados. Nenhuma publicação ou importação de dados reais foi executada. O parecer permanece **não está pronto para merge** até o CI remoto passar e o usuário informar o resultado do checklist manual. A criação de Draft PR está autorizada.
+
+Checklist manual pendente, somente com dados sintéticos:
+
+- [ ] Administrador, MFA, empresa e convite.
+- [ ] Login do responsável.
+- [ ] Cliente, peça, criação e edição de OS.
+- [ ] Conclusão, garantia e pagamentos (R$ 150 + R$ 250 para OS de R$ 400).
+- [ ] Despesa de R$ 40, pró-labore de R$ 100 e extrato com caixa líquido de R$ 260.
+- [ ] Documento da OS: conteúdo e download.
+- [ ] WhatsApp: abertura com mensagem correta, sem envio automático.
+- [ ] Logout, recarga e troca de empresa, sem dados anteriores na tela.
+
+## Registro da validação inicial
+
 **Parecer: não está pronto.** As verificações automatizadas passaram após correções locais, mas o roteiro manual obrigatório no navegador não pôde ser executado. Não há autorização de merge ou de importação operacional real neste relatório.
 
 ## Estado efetivamente testado
