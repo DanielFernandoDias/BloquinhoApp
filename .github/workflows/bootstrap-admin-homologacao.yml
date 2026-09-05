@@ -1,0 +1,59 @@
+name: Bootstrap administrador homologação
+
+on:
+  workflow_dispatch:
+    inputs:
+      nome:
+        description: Nome do administrador sintético
+        required: true
+        type: string
+      email:
+        description: E-mail do administrador sintético
+        required: true
+        type: string
+      confirmar:
+        description: Digite CRIAR-ADMIN-HOMOLOGACAO para confirmar
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    if: ${{ inputs.confirmar == 'CRIAR-ADMIN-HOMOLOGACAO' }}
+    runs-on: ubuntu-latest
+    environment: homologacao
+    env:
+      NODE_ENV: production
+      APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_APP_ROLE: ${{ secrets.DATABASE_APP_ROLE }}
+      DATABASE_SSL: 'true'
+      DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+      SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      TOKEN_PEPPER: ${{ secrets.TOKEN_PEPPER }}
+      MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+      TRUST_PROXY: render-single-proxy
+      EMAIL_PROVIDER: resend
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      RESEND_API_URL: https://api.resend.com/emails
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Validar confirmação
+        env:
+          CONFIRMACAO: ${{ inputs.confirmar }}
+        run: test "$CONFIRMACAO" = 'CRIAR-ADMIN-HOMOLOGACAO'
+      - name: Criar administrador pendente
+        env:
+          ADMIN_NOME: ${{ inputs.nome }}
+          ADMIN_EMAIL: ${{ inputs.email }}
+        run: npm run admin:bootstrap -- --nome "$ADMIN_NOME" --email "$ADMIN_EMAIL"

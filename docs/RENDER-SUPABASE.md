@@ -108,6 +108,8 @@ Em desenvolvimento, `EMAIL_PROVIDER=local` captura mensagens em `.local/mailbox`
 
 O bootstrap inicial grava somente o hash do token. Se a entrega falhar, a conta permanece pendente e o procedimento controlado pode ser repetido com `npm run admin:bootstrap -- --nome "..." --email "..." --reenviar`. Essa opção é um **reenvio deliberado**, não uma operação idempotente: invalida os tokens anteriores, registra `ADMIN_ATIVACAO_REENVIADA` e envia novo conteúdo com nova chave de idempotência. Nunca copie o link ou token para logs, terminal ou chat.
 
+O workflow manual `Bootstrap administrador homologação` usa somente o Environment `homologacao`, exige a confirmação exata `CRIAR-ADMIN-HOMOLOGACAO` e não executa migrations. Configure nesse Environment, sem colocar valores no repositório, os secrets `APP_ORIGIN`, `DATABASE_URL`, `DATABASE_APP_ROLE`, `DATABASE_CA_CERT` (se exigido pelo projeto), `SESSION_SECRET`, `TOKEN_PEPPER`, `MFA_ENCRYPTION_KEY`, `RESEND_API_KEY` e `SMTP_FROM`. O nome e o e-mail são inputs da execução e não são impressos pelo workflow; a saída do comando não contém URI, token, senha ou segredo. Use apenas dados sintéticos de homologação.
+
 ## Migrations manuais
 
 O Render Free não possui pre-deploy command. O workflow `Migrations homologação Render` é manual (`workflow_dispatch`) e exige a escolha `render-homologacao` e a frase `MIGRAR-HOMOLOGACAO`. Armazene `MIGRATIONS_DATABASE_URL` e `MIGRATIONS_DATABASE_APP_ROLE` no Environment Secret `homologacao` do GitHub. O workflow usa somente migrations `up`, recusa hosts locais e bancos com nomes de desenvolvimento/teste e exibe apenas host, porta, banco e quantidade aplicada. Não roda em pushes, não usa o PostgreSQL local e não coloca a conta migrator no Render.
