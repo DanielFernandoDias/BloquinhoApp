@@ -7,6 +7,7 @@ import { normalizarEmail } from '../security/email.js';
 import { criarTokenAutenticacao } from '../services/auth-tokens.js';
 import { auditar } from '../services/audit.js';
 import { revogarSessoesDoUsuario } from '../services/sessions.js';
+import { hashPrivacidade, hashToken } from '../security/tokens.js';
 
 const filtroSchema = z.object({ busca: z.string().max(100).optional().default(''), situacao: z.enum(['PENDENTE', 'ATIVO', 'SUSPENSO']).optional() });
 const uuidParametro = z.object({ id: z.string().uuid() });
@@ -96,7 +97,10 @@ export function criarRotasAdmin({ pool, config, email, auth }) {
     const texto = resultado.token
       ? `Você foi convidado para administrar ${resultado.empresa.nome} no Bloquinho. Ative a conta em até 48 horas: ${config.origem}/ativar?token=${encodeURIComponent(resultado.token)}`
       : `Seu acesso à empresa ${resultado.empresa.nome} foi habilitado no Bloquinho.`;
-    await email.enviar({ para: emailNormalizado, assunto: `Convite para ${resultado.empresa.nome}`, texto });
+    const idempotencia = resultado.token
+      ? `convite:${hashToken(resultado.token, config.tokenPepper)}`
+      : `acesso:${hashPrivacidade(`${resultado.usuarioId}:${empresaId}`, config.tokenPepper)}`;
+    await email.enviar({ para: emailNormalizado, assunto: `Convite para ${resultado.empresa.nome}`, texto, idempotencia });
     res.status(201).json({ usuarioId: resultado.usuarioId, email: emailNormalizado, conviteEnviado: true, contaJaAtiva: resultado.jaAtivo });
   }));
 

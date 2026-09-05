@@ -11,6 +11,7 @@ import { abrirSegredo, consumirCodigoRecuperacao, criarSegredoMfa, gerarCodigosR
 import { consumirTokenAutenticacao, criarTokenAutenticacao } from '../services/auth-tokens.js';
 import { limparTentativaConta, registrarTentativas, verificarLimites } from '../services/rate-limit.js';
 import { criarSessaoLogin, revogarSessoesDoUsuario } from '../services/sessions.js';
+import { hashPrivacidade, hashToken } from '../security/tokens.js';
 
 const loginSchema = z.object({ email: z.string(), senha: z.string().max(256) });
 const tokenSenhaSchema = z.object({ token: z.string().min(20).max(200), senha: z.string().min(15).max(256) });
@@ -80,7 +81,7 @@ export function criarRotasAuth({ pool, config, email, auth, csrf }) {
     if (rows[0]) {
       const token = await emTransacao(pool, (cliente) => criarTokenAutenticacao(cliente, { usuarioId: rows[0].id, finalidade: 'RECUPERACAO_SENHA', pepper: config.tokenPepper }));
       const link = `${config.origem}/recuperar-senha?token=${encodeURIComponent(token)}`;
-      await email.enviar({ para: emailNormalizado, assunto: 'Recuperação de senha do Bloquinho', texto: `Use este link em até 30 minutos: ${link}\n\nSe você não fez o pedido, ignore esta mensagem.` });
+      await email.enviar({ para: emailNormalizado, assunto: 'Recuperação de senha do Bloquinho', texto: `Use este link em até 30 minutos: ${link}\n\nSe você não fez o pedido, ignore esta mensagem.`, idempotencia: `recuperacao:${hashToken(token, config.tokenPepper)}` });
     }
     res.status(202).json({ mensagem: 'Se a conta puder ser recuperada, enviaremos as instruções por e-mail.' });
   }));

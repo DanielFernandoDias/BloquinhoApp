@@ -24,7 +24,26 @@ test('Resend sem chave impede produção e erro HTTP não vira sucesso', async (
   assert.throws(() => carregarConfig({ ...base, EMAIL_PROVIDER: 'resend' }), /RESEND_API_KEY/);
   const config = carregarConfig({ ...base, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'synthetic' });
   const email = criarServicoEmail(config, { fetchImpl: async () => new Response('{}', { status: 503 }) });
-  await assert.rejects(email.enviar({ para: 'qa@example.test', assunto: 'Falha', texto: 'sintético' }), /recusou/);
+  await assert.rejects(email.enviar({ para: 'qa@example.test', assunto: 'Falha', texto: 'sintético' }), /e-mail/);
+});
+
+test('repetição conserva a mesma chave e falha de rede não confirma envio', async () => {
+  const config = carregarConfig({ ...base, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'synthetic' });
+  const chamadas = [];
+  const email = criarServicoEmail(config, { fetchImpl: async (...args) => {
+    chamadas.push(args);
+    return new Response('{}', { status: 200 });
+  } });
+  const mensagem = { para: 'qa@example.test', assunto: 'Convite', texto: 'sintético', idempotencia: 'convite:hash-interno' };
+  await email.enviar(mensagem);
+  await email.enviar(mensagem);
+  assert.equal(chamadas.length, 2);
+  assert.equal(chamadas[0][1].headers['Idempotency-Key'], chamadas[1][1].headers['Idempotency-Key']);
+  assert.match(chamadas[0][1].headers['Idempotency-Key'], /^convite:[a-z0-9-]+$/);
+  assert.doesNotMatch(chamadas[0][1].headers['Idempotency-Key'], /@|token|senha|secret/i);
+
+  const instavel = criarServicoEmail(config, { fetchImpl: async () => { throw new TypeError('network'); } });
+  await assert.rejects(instavel.enviar(mensagem), /enviar/);
 });
 
 test('modo local só captura em ambiente não hospedado', async () => {

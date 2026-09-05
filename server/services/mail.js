@@ -12,11 +12,15 @@ export function criarServicoEmail(config, { fetchImpl = globalThis.fetch } = {})
   }) : null;
 
   async function enviarResend({ para, assunto, texto, idempotencia }) {
-    const resposta = await fetchImpl(config.email.resendApiUrl, {
-      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${config.email.resendApiKey}`, ...(idempotencia ? { 'Idempotency-Key': idempotencia } : {}) },
-      body: JSON.stringify({ from: config.smtp.from, to: [para], subject: assunto, text: texto }),
-    });
-    if (!resposta.ok) throw new Error('O provedor de e-mail recusou a mensagem.');
+    try {
+      const resposta = await fetchImpl(config.email.resendApiUrl, {
+        method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${config.email.resendApiKey}`, ...(idempotencia ? { 'Idempotency-Key': idempotencia } : {}) },
+        body: JSON.stringify({ from: config.smtp.from, to: [para], subject: assunto, text: texto }),
+      });
+      if (!resposta.ok) throw new Error('provider');
+    } catch {
+      throw new Error('Não foi possível enviar o e-mail.');
+    }
   }
 
   return {

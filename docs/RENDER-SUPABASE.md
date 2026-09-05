@@ -6,13 +6,13 @@ Esta configuração é para desenvolvimento/homologação com dados sintéticos.
 
 No painel do Supabase, desative a Data API em **Integrations → Data API**. A aplicação conecta ao PostgreSQL via `pg` e Supavisor; não instale `supabase-js`, não use Supabase Auth e não coloque chaves Supabase no frontend.
 
-Execute a configuração de privilégios com a conta administrativa do projeto, após criar o banco e antes de aplicar migrations. Os nomes são exemplos; escolha nomes locais ao projeto e guarde as senhas no cofre do provedor.
+Execute a configuração de privilégios com a conta administrativa do projeto, após criar o banco e antes de aplicar migrations. Os nomes são exemplos; escolha nomes locais ao projeto. O SQL Editor do Supabase é o único lugar onde as senhas devem ser definidas: use senhas fortes, distintas e geradas pelo cofre, sem colocá-las em arquivo, Git, terminal, log ou chat.
 
 ```sql
 -- Conta limitada usada somente pelo processo web.
-create role bloquinho_homolog_app login nosuperuser nocreatedb nocreaterole noinherit;
+create role bloquinho_homolog_app login password '<GERAR-E-INSERIR-SOMENTE-NO-SQL-EDITOR>' nosuperuser nocreatedb nocreaterole noinherit;
 -- Conta proprietária usada somente por migrations manuais.
-create role bloquinho_homolog_migrator login nosuperuser nocreatedb nocreaterole noinherit;
+create role bloquinho_homolog_migrator login password '<OUTRA-SENHA-FORTE-SOMENTE-NO-SQL-EDITOR>' nosuperuser nocreatedb nocreaterole noinherit;
 
 revoke all privileges on all tables in schema public from anon, authenticated, service_role;
 revoke all privileges on all sequences in schema public from anon, authenticated, service_role;
@@ -45,6 +45,25 @@ where grantee in ('bloquinho_homolog_app', 'anon', 'authenticated', 'service_rol
   and routine_schema = 'public';
 ```
 
+As strings de senha acima são marcadores e não devem ser copiadas literalmente. Se o papel já existir, use `alter role ... password '...'` no SQL Editor, com uma senha nova e diferente para cada papel. Copie do painel do Supabase o host, a porta, o banco e o **username exato** do Supavisor Session Pooler; em muitos projetos o usuário inclui o project ref (por exemplo, `postgres.<project-ref>`), portanto não substitua esse formato por `postgres` sem conferi-lo.
+
+Guarde a URL completa do Session Pooler somente como secret (`DATABASE_URL`) e use outra URL/secret para migrations (`MIGRATIONS_DATABASE_URL`). Não imprima nenhuma delas. Teste cada conexão sem senha na URL para que o `psql` peça a senha de forma interativa:
+
+```powershell
+psql "postgresql://<USERNAME-EXATO-DO-PAINEL>@<HOST-SESSION-POOLER>:5432/<DB>?sslmode=verify-full" -c "select current_user, current_database();"
+psql "postgresql://<USERNAME-MIGRATOR-EXATO>@<HOST-SESSION-POOLER>:5432/<DB>?sslmode=verify-full" -c "select current_user, current_database();"
+```
+
+Com a conta administrativa, confirme que a conta da aplicação está limitada:
+
+```sql
+select rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole
+from pg_roles
+where rolname in ('bloquinho_homolog_app', 'bloquinho_homolog_migrator');
+```
+
+O resultado esperado para ambos é `rolcanlogin = true` e `false` nas quatro colunas de privilégio. Se qualquer conexão ou verificação falhar, interrompa a homologação; não use `service_role` como substituto.
+
 O papel da aplicação não recebe `BYPASSRLS`, `CREATEDB`, `CREATEROLE`, `SUPERUSER` nem privilégios administrativos. As migrations permanecem responsáveis pelo schema e pelos privilégios das tabelas; não remova as colunas `empresa_id`, chaves compostas ou verificações existentes.
 
 ## Conexões e SSL
@@ -67,7 +86,7 @@ NODE_ENV: production
 
 O Render fornece `PORT`; o servidor usa essa porta, escuta em `0.0.0.0` e serve a SPA compilada, a API e a autenticação na mesma origem. `APP_ORIGIN` deve ser a URL HTTPS pública sem caminho, query ou credenciais.
 
-O Render termina TLS no proxy. Configure `TRUST_PROXY` somente com os IPs/CIDRs publicados e confirmados para a sua infraestrutura; não use `true`, contagem de saltos, `0.0.0.0/0`, `::/0` ou uma faixa de exemplo. O proxy deve substituir os cabeçalhos `X-Forwarded-*`. Assim, o Express reconhece HTTPS e calcula o IP usado pelo rate limit sem confiar cegamente em cabeçalhos diretos.
+O [Render termina TLS no load balancer e encaminha HTTP ao serviço](https://render.com/docs/web-services). O Render não documenta, para um serviço individual, uma faixa de IP de proxy estável que possa ser colocada com segurança em `trust proxy`; por isso este repositório não afirma um valor pronto de `TRUST_PROXY`. Mantenha `TRUST_PROXY=0` até a primeira homologação e trate a configuração como bloqueio de deploy: pela URL pública, verifique `req.secure`, o IP observado e o rate limit; só então configure uma lista explícita de IPs/CIDRs reais fornecida pelo provedor. Se esses endereços não puderem ser obtidos e mantidos, não habilite o serviço. Nunca use `true`, contagem de saltos, `0.0.0.0/0`, `::/0` ou faixa de exemplo, pois o Express alerta que contagem de saltos pode aceitar cabeçalhos forjados quando o caminho varia ([guia do Express](https://expressjs.com/en/guide/behind-proxies.html)). A verificação local usa `TRUST_PROXY=127.0.0.1,::1`; cabeçalhos diretos de outros IPs não são confiáveis.
 
 O `/api/health` mede somente a vida do processo. O `/api/ready` consulta `SELECT 1`, não cria sessão e não expõe host, usuário ou erro. SIGTERM retira a prontidão, drena o listener e encerra o pool.
 
@@ -93,7 +112,9 @@ O Supabase Free não oferece backup automático suficiente para este procediment
  .\scripts\backup-homologacao.ps1 -DatabaseUrlSemSenha "postgresql://bloquinho_homolog_app@db.exemplo.supabase.co:5432/postgres"
 ```
 
-O `pg_dump` solicita a senha interativamente, grava `backups\bloquinho-homologacao-AAAAMMDD-HHMMSS.dump` e executa `pg_restore --list`. Não passe senha na linha de comando. Teste restauração em outro banco/projeto descartável com `pg_restore --clean` somente nesse destino descartável, nunca sobre o banco de homologação ativo. Guarde o dump com acesso restrito e remova-o conforme a política do ambiente.
+Esse é um **backup de dados**: o dump atual não restaura usuários, senhas, ownership ou privilégios PostgreSQL. Um **backup completo de operação** também precisa registrar, em procedimento separado e protegido, a recriação controlada dos papéis e grants. Antes de restaurar, crie os papéis no destino descartável com senhas novas e aplique somente os grants revisados; nunca copie credenciais do backup.
+
+O `pg_dump` solicita a senha interativamente, grava `backups\bloquinho-homologacao-AAAAMMDD-HHMMSS.dump` e executa `pg_restore --list`. Faça o teste em um banco/projeto descartável previamente vazio, sem `DROP`, `--clean` ou `--create`: use `pg_restore --no-owner --no-privileges --dbname=<DESTINO-DESCARTÁVEL> <ARQUIVO>` e valide contagens e totais. Esse destino deve ser isolado e descartado pela administração do provedor depois do teste; o banco ativo nunca é alterado.
 
 Nenhum backup ou restauração é executado pelo CI. A importação operacional real continua fora deste preparo e exige autorização separada.
 
