@@ -37,6 +37,6 @@ jobs:
         with:
           node-version: '24.20.0'
           cache: npm
-      - run: npm ci
+      - run: npm ci --include=dev
       - name: Validar e executar somente migrations de avanço
         run: node scripts/migrate-homologacao.js
