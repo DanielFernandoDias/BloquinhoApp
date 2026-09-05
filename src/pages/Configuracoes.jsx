@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { db } from '../lib/store.js';
+import { db } from '../lib/remote-store.js';
 import { formatDataHora } from '../lib/format.js';
-import { assinatura } from '../lib/subscription.js';
-import { auth } from '../lib/auth.js';
+import { auth } from '../lib/auth-api.js';
 import bloquinho from '../assets/Bloquinho.png';
 
 function carregarImagem(url) {
@@ -43,7 +42,6 @@ export default function Configuracoes() {
   const inputImagem = useRef(null);
   const navigate = useNavigate();
   const diagnostico = db.diagnosticoPersistencia();
-  const situacao = assinatura.situacao();
 
   useEffect(() => {
     if (!aviso) return undefined;
@@ -51,11 +49,13 @@ export default function Configuracoes() {
     return () => clearTimeout(timer);
   }, [aviso]);
 
+  useEffect(()=>{db.inicializar().then(()=>setDados(db.getPrestador())).catch(e=>setAviso(e.message));return db.subscribe(()=>setDados(db.getPrestador()));},[]);
+
   function campo(key, valor) { setDados((d) => ({ ...d, [key]: valor })); }
-  function salvar() { db.salvarPrestador(dados); setAviso('Configurações salvas.'); }
-  function exportar() {
+  async function salvar() { try{await db.salvarPrestador(dados);setAviso('Configurações salvas.');}catch(err){setAviso(err.message);} }
+  async function exportar() {
     try {
-      const conteudo = db.exportarBackup();
+      const conteudo = await db.exportarBackup();
       const blob = new Blob([conteudo], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -69,43 +69,39 @@ export default function Configuracoes() {
     if (!arquivo) return;
     try {
       const conteudo = await arquivo.text();
-      const resumo = db.inspecionarBackup(conteudo);
-      setBackupPendente({ conteudo, resumo, nome: arquivo.name }); setAviso('');
+      const preview = await db.inspecionarBackup(conteudo);
+      setBackupPendente({ preview, resumo:preview.resumo, nome: arquivo.name }); setAviso('');
     } catch (err) { setBackupPendente(null); setAviso(err.message); }
     event.target.value = '';
   }
-  function restaurar() {
+  async function restaurar() {
     if (!backupPendente) return;
     const r = backupPendente.resumo;
     const detalhes = `${r.clientes} cliente(s), ${r.ordens} OS, ${r.pecas} peça(s), ${r.recebimentos} recebimento(s) e ${r.despesas} despesa(s)`;
-    if (!window.confirm(`Substituir os dados atuais pelos dados de “${backupPendente.nome}” (${detalhes})? Uma cópia automática do estado atual será mantida neste navegador.`)) return;
+    if(r.inconsistencias?.length){setAviso('A importação possui conflitos que precisam ser resolvidos.');return;}
+    const empresaId=auth.getSessao()?.empresaAtivaId;
+    if (!window.confirm(`Importar “${backupPendente.nome}” (${detalhes}) para ${r.destino.nome}? Os dados existentes não serão apagados.`)) return;
     try {
-      db.restaurarBackup(backupPendente.conteudo); setDados(db.getPrestador()); setBackupPendente(null); setAviso('Backup restaurado e validado com sucesso.');
+      await db.restaurarBackup(backupPendente.preview,empresaId); setDados(db.getPrestador()); setBackupPendente(null); setAviso('Backup importado e validado com sucesso.');
     } catch (err) { setAviso(err.message); }
-  }
-  function restaurarAnterior() {
-    if (!window.confirm('Desfazer a última restauração e substituir novamente todos os dados operacionais?')) return;
-    try { db.restaurarBackupAnterior(); setDados(db.getPrestador()); setAviso('Backup anterior restaurado.'); } catch (err) { setAviso(err.message); }
   }
   async function escolherImagem(event) {
     const arquivo = event.target.files?.[0];
     if (!arquivo) return;
     try {
       const imagemPerfil = await prepararImagemPerfil(arquivo);
-      db.salvarPrestador({ imagemPerfil });
+      await db.salvarPrestador({ imagemPerfil });
       setDados((atual) => ({ ...atual, imagemPerfil }));
       setAviso('Imagem do perfil atualizada.');
     } catch (err) { setAviso(err.message); }
     event.target.value = '';
   }
-  function removerImagem() {
-    db.salvarPrestador({ imagemPerfil: '' });
-    setDados((atual) => ({ ...atual, imagemPerfil: '' }));
-    setAviso('Imagem do perfil removida.');
+  async function removerImagem() {
+    try { await db.salvarPrestador({ imagemPerfil: '' });setDados((atual) => ({ ...atual, imagemPerfil: '' }));setAviso('Imagem do perfil removida.'); }
+    catch(err){setAviso(err.message);}
   }
-  function sair() {
-    auth.logout();
-    navigate('/login');
+  async function sair() {
+    try { await auth.logout(); } finally { navigate('/login'); }
   }
 
   return (
@@ -119,17 +115,17 @@ export default function Configuracoes() {
       </section>
 
       <section className="security-warning">
-        <strong>Modo local: ainda não aprovado para operação compartilhada</strong>
-        <p>Os dados ficam somente neste navegador. Celular e computador não se sincronizam, o login é simulado e não há recuperação em servidor. Use a exportação abaixo para criar cópias fora do aparelho.</p>
+        <strong>Modo online com sessão protegida</strong>
+        <p>Os dados operacionais ficam no PostgreSQL e são isolados pela empresa ativa. Continue mantendo backups verificáveis fora do servidor.</p>
         <ul><li>Compartilhamento entre dispositivos: {diagnostico.compartilhadoEntreDispositivos ? 'ativo' : 'não disponível'}</li><li>Autenticação real e isolamento seguro: {diagnostico.autenticacaoReal ? 'ativos' : 'não disponíveis'}</li></ul>
       </section>
 
       <p className="section-title">Backup e recuperação</p>
       <div className="card backup-card">
         <p>O arquivo inclui clientes, OS, catálogo, garantias, recebimentos, despesas e configurações do prestador. Senhas e sessões não são exportadas.</p>
-        <div className="backup-actions"><button className="btn btn-primary" onClick={exportar}>Baixar backup agora</button><button className="btn" onClick={() => inputArquivo.current?.click()}>Selecionar backup para restaurar</button>{diagnostico.possuiBackupAnterior && <button className="btn" onClick={restaurarAnterior}>Desfazer última restauração</button>}</div>
+        <div className="backup-actions"><button className="btn btn-primary" onClick={exportar}>Baixar backup agora</button><button className="btn" onClick={() => inputArquivo.current?.click()}>Selecionar backup para importar</button></div>
         <input ref={inputArquivo} type="file" accept="application/json,.json" hidden onChange={escolherArquivo} />
-        {backupPendente && <div className="restore-review"><strong>{backupPendente.nome}</strong><p>{backupPendente.resumo.exportadoEm ? `Exportado em ${formatDataHora(backupPendente.resumo.exportadoEm)}. ` : ''}{backupPendente.resumo.clientes} clientes, {backupPendente.resumo.ordens} OS, {backupPendente.resumo.pecas} peças, {backupPendente.resumo.recebimentos} recebimentos e {backupPendente.resumo.despesas} despesas.</p><button className="btn btn-primary" onClick={restaurar}>Confirmar substituição dos dados</button><button className="btn" onClick={() => setBackupPendente(null)}>Cancelar</button></div>}
+        {backupPendente && <div className="restore-review"><strong>{backupPendente.nome}</strong><p>{backupPendente.resumo.exportadoEm ? `Exportado em ${formatDataHora(backupPendente.resumo.exportadoEm)}. ` : ''}{backupPendente.resumo.clientes} clientes, {backupPendente.resumo.ordens} OS, {backupPendente.resumo.pecas} peças, {backupPendente.resumo.recebimentos} recebimentos e {backupPendente.resumo.despesas} despesas. Destino: {backupPendente.resumo.destino.nome}.</p>{backupPendente.resumo.inconsistencias?.map((item,i)=><p className="form-error" key={i}>{item.mensagem}</p>)}<button className="btn btn-primary" disabled={backupPendente.resumo.inconsistencias?.length>0} onClick={restaurar}>Confirmar importação</button><button className="btn" onClick={() => setBackupPendente(null)}>Cancelar</button></div>}
       </div>
 
       <p className="section-title">Seus dados</p>
@@ -146,7 +142,7 @@ export default function Configuracoes() {
       <button className="btn btn-primary btn-block spaced-button" onClick={salvar}>Salvar configurações</button>
       {aviso && <p className="notice">{aviso}</p>}
 
-      <section className="subscription-card"><div><span className="eyebrow">MEU PLANO</span><h3>{situacao.planoInfo.nome}</h3><p>{situacao.plano === 'trial' ? `${situacao.diasRestantes} dias de teste restantes. Essa regra pode bloquear novos cadastros.` : 'Plano marcado como ativo apenas neste navegador.'}</p></div><Link className="btn" to="/planos">Meu Plano</Link></section>
+      <section className="subscription-card"><div><span className="eyebrow">MEU PLANO</span><h3>Piloto operacional</h3><p>A cobrança de assinaturas não faz parte deste marco e não limita os cadastros da empresa.</p></div><Link className="btn" to="/planos">Meu Plano</Link></section>
 
       <section className="logout-section"><button className="btn btn-danger btn-block" onClick={sair}>Sair da conta</button></section>
     </div>

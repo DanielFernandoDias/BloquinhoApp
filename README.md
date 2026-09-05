@@ -1,60 +1,62 @@
 # BloquinhoApp
 
-PWA em React + Vite para ordens de serviço de refrigeração, catálogo de peças, recebimentos, despesas, garantia e contato pelo WhatsApp.
+Aplicação online para a operação de prestação de serviços de refrigeração. O frontend React/Vite e a API Node.js/Express ficam no mesmo repositório; o PostgreSQL é acessado somente pelo servidor.
 
-## Executar
+O backend implementa sessões opacas em cookie `HttpOnly`, CSRF, Argon2id, ativação por convite, recuperação de senha, MFA obrigatório para administradores, vínculos usuário–empresa e isolamento de clientes, peças, OS, recebimentos, despesas, garantias, configurações e importações. O navegador não recebe credenciais do banco e não usa `localStorage` como alternativa de gravação.
 
-```bash
+## Pré-requisitos
+
+- Node.js 24 LTS.
+- PostgreSQL em execução.
+- Dois bancos separados: desenvolvimento e teste.
+- Usuários limitados da aplicação e usuários proprietários exclusivos para migrations. Não use o superusuário `postgres` para iniciar a API.
+
+O PostgreSQL desta máquina responde em `127.0.0.1:5432`, mas o checkout não contém credenciais. Siga [Banco, segurança e operação](docs/BANCO-E-OPERACAO.md) para criar os bancos dedicados, preencher o `.env` local e executar as migrations sem enviar senhas pelo chat ou colocá-las no Git.
+
+## Desenvolvimento
+
+Depois de configurar o banco e o `.env`:
+
+```powershell
 npm install
+npm run migrate
 npm run dev
 ```
 
-O Vite informa o endereço local, normalmente `http://localhost:5173`.
+O Vite abre normalmente em `http://localhost:5173` e encaminha `/api` para `http://127.0.0.1:3000`. Em produção, `npm run build` gera `dist/` e o Express serve frontend e API na mesma origem.
 
-- `/app`: operação de campo, clientes, peças e ordens de serviço.
-- `/dashboard`: produção, recebimentos, despesas e indicadores por período.
-- `/configuracoes`: dados do prestador, mensagem, termo de garantia e backup.
+Comandos principais:
 
-Verificações:
-
-```bash
+```powershell
+npm run migrate:status
+npm run admin:bootstrap -- --nome "Nome explícito" --email "email@exemplo.com"
 npm test
+npm run test:integration
 npm run build
+npm audit
 ```
 
-## Persistência e segurança
+A suíte de integração só executa os cenários PostgreSQL quando `TEST_DATABASE_URL`, `TEST_MIGRATIONS_DATABASE_URL` e `TEST_DATABASE_APP_ROLE` apontam para o banco exclusivo de teste. Nunca aponte essas variáveis para desenvolvimento ou produção.
 
-O checkout atual usa `localStorage`, separado pelo identificador da conta simulada. O modelo operacional é versionado; antes da primeira migração para a versão atual, o navegador mantém uma cópia dos dados anteriores.
+## Estrutura
 
-Limitações que impedem classificar esta versão como pronta para uso real compartilhado:
+- `server/migrations/`: schema versionado, restrições compostas por empresa e privilégios do papel da aplicação.
+- `server/routes/`: autenticação, administração, operação e importação.
+- `server/services/`: sessões, limites persistentes, e-mail, auditoria e regras financeiras.
+- `server/importacao/`: validação, migração explícita e persistência transacional de backups legados.
+- `src/lib/api.js`: cliente HTTP com cookies, CSRF e erros de rede.
+- `src/lib/remote-store.js`: cache somente em memória sobre a API, limpo no logout, expiração e troca de empresa.
+- `server/tests/`: testes unitários e integração com PostgreSQL real.
 
-- celular e computador não sincronizam;
-- autenticação e isolamento entre prestadores são simulados no frontend;
-- contas locais ainda armazenam a senha no navegador;
-- não existe recuperação em servidor;
-- limpar os dados do navegador pode apagar a operação;
-- plano, teste e limites são estados simulados e podem bloquear cadastros.
+Os módulos locais antigos em `src/lib/store.js`, `src/lib/auth.js` e `src/lib/subscription.js` permanecem apenas para preservar os testes e a leitura do formato legado; as telas ativas não os importam.
 
-O menor caminho para uso compartilhado é uma API autenticada, um banco PostgreSQL central, isolamento obrigatório por prestador em todas as consultas, migrações versionadas, backups automáticos e auditoria mínima das movimentações. Contratação, criação de infraestrutura e migração para esse modo dependem de aprovação.
+## Regras preservadas
 
-## Backup
+- Peças continuam independentes das OS; cada item mantém o preço e o custo praticados.
+- OS abertas usam o cálculo atual no servidor; OS encerradas preservam valores históricos e apenas sinalizam divergências.
+- Conclusão, recebimento inicial e garantia são uma única transação.
+- Produção, valores recebidos, saldo a receber e despesas continuam conceitos separados.
+- Valores monetários usam centavos inteiros e quantidades usam três casas decimais.
+- Importações validam a estrutura antes da escrita, mostram o destino, não sobrescrevem conflitos e não duplicam registros já mapeados.
 
-Em **Configurações → Backup e recuperação**:
-
-1. Clique em **Baixar backup agora** e guarde o `.json` fora do aparelho.
-2. Para recuperar, selecione o arquivo. O app valida e mostra as quantidades antes de permitir a substituição.
-3. Confirme somente depois de conferir o resumo.
-4. A restauração mantém uma cópia automática do estado substituído, acessível por **Desfazer última restauração**.
-
-O arquivo inclui os dados operacionais e as configurações do prestador. Não inclui contas, senhas ou sessões.
-
-## Regras financeiras
-
-- Concluir uma OS registra produção na data de conclusão, mas não cria recebimento automático.
-- Cada recebimento tem identificador, data/hora, forma e vínculo com a OS.
-- Despesas representam valores já pagos e só nascem pelo cadastro explícito.
-- O saldo de movimentação é `recebimentos − despesas pagas` no período.
-- O total a receber é a posição atual das OS concluídas.
-- Cancelar preserva recebimentos e despesas; nenhum estorno é automático.
-
-Consulte [Guia operacional](docs/OPERACAO-MVP.md) e [Proposta futura de importação CSV](docs/PROPOSTA-CSV.md).
+Consulte também o [Guia operacional do MVP](docs/OPERACAO-MVP.md). Esta implementação local ainda precisa da validação integrada com os bancos dedicados e não equivale a autorização para importar dados reais ou publicar o sistema.

@@ -9,24 +9,40 @@ import Onboarding from './pages/Onboarding.jsx';
 import Planos from './pages/Planos.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import InstallApp from './components/InstallApp.jsx';
-import { auth } from './lib/auth.js';
-import { db } from './lib/store.js';
+import { auth } from './lib/auth-api.js';
+import { db } from './lib/remote-store.js';
+import Ativacao from './pages/Ativacao.jsx';
+import Recuperacao from './pages/Recuperacao.jsx';
+import Mfa from './pages/Mfa.jsx';
+import SelecionarEmpresa from './pages/SelecionarEmpresa.jsx';
+import Admin from './pages/Admin.jsx';
 import bloquinho from './assets/Bloquinho.png';
 
 
 export default function App() {
-  const sessao = auth.getSessao();
+  const [sessao, setSessao] = useState(auth.getSessao());
+  const [inicializado, setInicializado] = useState(false);
+  const [erroInicial, setErroInicial] = useState('');
   const location = useLocation();
-  const telaDeAuth = location.pathname === '/login' || location.pathname === '/cadastro';
+  const telaDeAuth = ['/login','/cadastro','/ativar','/recuperar-senha'].includes(location.pathname);
   const telaOnboarding = location.pathname === '/onboarding';
-  const [prestador, setPrestador] = useState(() => sessao ? db.getPrestador() : null);
+  const [prestador, setPrestador] = useState(null);
 
   useEffect(() => {
-    if (!sessao) { setPrestador(null); return undefined; }
-    const carregarPerfil = () => setPrestador(db.getPrestador());
-    carregarPerfil();
+    const remover=auth.subscribe(setSessao);
+    auth.inicializar().catch((erro)=>setErroInicial(erro.message)).finally(()=>setInicializado(true));
+    return remover;
+  }, []);
+
+  useEffect(() => {
+    if (!sessao?.empresaAtivaId) { setPrestador(null); return undefined; }
+    const carregarPerfil=()=>setPrestador(db.getPrestador());
+    db.inicializar().then(carregarPerfil).catch((erro)=>setErroInicial(erro.message));
     return db.subscribe(carregarPerfil);
-  }, [sessao?.prestadorId]);
+  }, [sessao?.empresaAtivaId]);
+
+  if(!inicializado)return <div className="content">Carregando sessão segura…</div>;
+  if(erroInicial&&!sessao)return <div className="content"><p className="form-error">{erroInicial}</p><button className="btn" onClick={()=>window.location.reload()}>Tentar novamente</button></div>;
 
   return (
     
@@ -46,6 +62,7 @@ export default function App() {
               <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Gestão
               </NavLink>
+              {sessao.acessoAdmin && <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>Admin</NavLink>}
             </nav>
             <NavLink to="/configuracoes" className={({ isActive }) => `profile-button${isActive ? ' active' : ''}`} aria-label="Abrir perfil e configurações" title="Perfil e configurações">
               <img src={prestador?.imagemPerfil || bloquinho} alt="" />
@@ -59,6 +76,11 @@ export default function App() {
           <Route path="/" element={<Navigate to={sessao ? '/app' : '/login'} replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/cadastro" element={<Cadastro />} />
+          <Route path="/ativar" element={<Ativacao />} />
+          <Route path="/recuperar-senha" element={<Recuperacao />} />
+          <Route path="/mfa" element={<ProtectedRoute><Mfa /></ProtectedRoute>} />
+          <Route path="/selecionar-empresa" element={<ProtectedRoute><SelecionarEmpresa /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute exigirAdmin><Admin /></ProtectedRoute>} />
           <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
           <Route path="/app" element={<ProtectedRoute exigirOnboarding><Mobile /></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute exigirOnboarding><Dashboard /></ProtectedRoute>} />
