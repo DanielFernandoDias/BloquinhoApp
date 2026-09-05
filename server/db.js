@@ -5,16 +5,20 @@ types.setTypeParser(20, (valor) => valor);
 types.setTypeParser(1700, (valor) => valor);
 
 export function criarPool(config) {
-  const pool = new Pool({
+  const pool = new Pool(opcoesPool(config));
+  pool.on('error', () => console.error('Falha inesperada no pool PostgreSQL.'));
+  return pool;
+}
+
+export function opcoesPool(config) {
+  return {
     connectionString: config.databaseUrl,
     ssl: config.databaseSsl,
-    max: config.ambiente === 'test' ? 5 : 15,
+    max: config.databasePoolMax || 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     application_name: `bloquinho-${config.ambiente}`,
-  });
-  pool.on('error', () => console.error('Falha inesperada no pool PostgreSQL.'));
-  return pool;
+  };
 }
 
 export async function emTransacao(pool, trabalho, { isolamento = 'READ COMMITTED', repeticoes = 0 } = {}) {

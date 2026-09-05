@@ -5,6 +5,7 @@ import request from 'supertest';
 import { carregarConfig } from '../../config.js';
 import { criarAplicacao } from '../../app.js';
 import { configurarEncerramento } from '../../lifecycle.js';
+import { opcoesPool } from '../../db.js';
 
 const ambiente = {
   NODE_ENV: 'development', DATABASE_URL: 'postgres://synthetic@localhost/example',
@@ -17,7 +18,7 @@ test('PORT tem prioridade e ambiente hospedado escuta em todas as interfaces', (
   const hospedado = carregarConfig({ ...ambiente, PORT: '8080', API_PORT: '3100' });
   assert.equal(hospedado.porta, 8080);
   assert.equal(hospedado.host, '0.0.0.0');
-  assert.equal(carregarConfig({ ...ambiente, NODE_ENV: 'production', SMTP_HOST: 'smtp.example.test', APP_ORIGIN: 'https://app.example.test' }).host, '0.0.0.0');
+  assert.equal(carregarConfig({ ...ambiente, NODE_ENV: 'production', SMTP_HOST: 'smtp.example.test', DATABASE_SSL: 'true', APP_ORIGIN: 'https://app.example.test' }).host, '0.0.0.0');
   assert.throws(() => carregarConfig({ ...ambiente, PORT: '0' }));
 });
 
@@ -28,6 +29,15 @@ test('proxy exige IP/CIDR explícito e produção exige origem HTTPS', () => {
   assert.equal(carregarConfig(ambiente).trustProxy, false);
   assert.deepEqual(carregarConfig({ ...ambiente, TRUST_PROXY: '127.0.0.1,::1/128' }).trustProxy, ['127.0.0.1', '::1/128']);
   assert.throws(() => carregarConfig({ ...ambiente, NODE_ENV: 'production', SMTP_HOST: 'smtp.example.test' }));
+});
+
+test('SSL do PostgreSQL valida certificado e pool é pequeno/configurável', async () => {
+  const config = carregarConfig({ ...ambiente, DATABASE_SSL: 'true', DATABASE_CA_CERT: 'CA-SINTETICA', DATABASE_POOL_MAX: '5' });
+  assert.deepEqual(config.databaseSsl, { rejectUnauthorized: true, ca: 'CA-SINTETICA' });
+  const options = opcoesPool(config);
+  assert.equal(options.max, 5);
+  assert.equal(options.ssl.rejectUnauthorized, true);
+  assert.equal(options.ssl.ca, 'CA-SINTETICA');
 });
 
 test('vida independe do banco; prontidão consulta banco e oculta erros', async () => {

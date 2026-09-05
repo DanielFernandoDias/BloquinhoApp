@@ -1,0 +1,42 @@
+name: Migrations homologação Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: "Destino explícito"
+        required: true
+        type: choice
+        options: [render-homologacao]
+      confirmar:
+        description: "Digite MIGRAR-HOMOLOGACAO para confirmar"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: ${{ inputs.confirmar == 'MIGRAR-HOMOLOGACAO' }}
+    runs-on: ubuntu-latest
+    environment: homologacao
+    env:
+      NODE_ENV: production
+      MIGRATION_TARGET: ${{ inputs.ambiente }}
+      CONFIRM_MIGRATIONS: yes
+      MIGRATIONS_DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
+      MIGRATIONS_DATABASE_APP_ROLE: ${{ secrets.MIGRATIONS_DATABASE_APP_ROLE }}
+      DATABASE_SSL: 'true'
+      DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+          cache: npm
+      - run: npm ci
+      - name: Validar e executar somente migrations de avanço
+        run: node scripts/migrate-homologacao.js
