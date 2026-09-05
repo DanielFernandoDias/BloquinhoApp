@@ -22,7 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: homologacao
     env:
-      NODE_ENV: production
       MIGRATION_TARGET: ${{ inputs.ambiente }}
       CONFIRM_MIGRATIONS: yes
       MIGRATIONS_DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
@@ -37,6 +36,8 @@ jobs:
         with:
           node-version: '24.20.0'
           cache: npm
-      - run: npm ci
+      - run: npm ci --include=dev
       - name: Validar e executar somente migrations de avanço
         run: node scripts/migrate-homologacao.js
+        env:
+          NODE_ENV: production
