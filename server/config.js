@@ -5,6 +5,7 @@ import { isIP } from 'node:net';
 const booleano = z.string().optional().transform((valor) => valor === 'true');
 const proxies = z.string().default('0').transform((valor, contexto) => {
   if (valor === '0') return false;
+  if (valor === 'render-single-proxy') return valor;
   const enderecos = valor.split(',').map(item => item.trim());
   const valido = enderecos.every(item => {
     const partes = item.split('/');
@@ -49,6 +50,7 @@ const schema = z.object({
 }).superRefine((dados, contexto) => {
   const campo = dados.NODE_ENV === 'test' ? 'TEST_DATABASE_URL' : 'DATABASE_URL';
   if (!dados[campo]) contexto.addIssue({ code: 'custom', path: [campo], message: 'URL do banco ausente' });
+  if (dados.TRUST_PROXY === 'render-single-proxy' && dados.NODE_ENV !== 'production') contexto.addIssue({ code: 'custom', path: ['TRUST_PROXY'], message: 'render-single-proxy só é permitido em produção.' });
 });
 
 export function carregarConfig(ambiente = process.env) {
@@ -84,7 +86,7 @@ export function carregarConfig(ambiente = process.env) {
     mfaEncryptionKey: config.MFA_ENCRYPTION_KEY,
     sessionIdleMs: config.SESSION_IDLE_MINUTES * 60_000,
     sessionAbsoluteMs: config.SESSION_ABSOLUTE_HOURS * 3_600_000,
-    trustProxy: config.TRUST_PROXY,
+    trustProxy: config.TRUST_PROXY === 'render-single-proxy' ? 1 : config.TRUST_PROXY,
     smtp: {
       host: config.SMTP_HOST || '', port: config.SMTP_PORT, secure: config.SMTP_SECURE,
       user: config.SMTP_USER || '', password: config.SMTP_PASSWORD || '', from: config.SMTP_FROM,
