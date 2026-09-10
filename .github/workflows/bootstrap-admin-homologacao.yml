@@ -56,4 +56,4 @@ jobs:
         env:
           ADMIN_NOME: ${{ inputs.nome }}
           ADMIN_EMAIL: ${{ inputs.email }}
-        run: npm run admin:bootstrap -- --nome "$ADMIN_NOME" --email "$ADMIN_EMAIL"
+        run: npm run admin:bootstrap

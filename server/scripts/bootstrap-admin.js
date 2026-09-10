@@ -28,8 +28,8 @@ export async function bootstrapAdmin({ config, pool, email, nome, emailNormaliza
 function argumento(nome) { const indice = process.argv.indexOf(`--${nome}`); return indice >= 0 ? process.argv[indice + 1] : null; }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const nome = String(argumento('nome') || '').trim();
-  const emailNormalizado = normalizarEmail(argumento('email'));
+  const nome = String(process.env.ADMIN_NOME || argumento('nome') || '').trim();
+  const emailNormalizado = normalizarEmail(process.env.ADMIN_EMAIL || argumento('email'));
   if (!nome) throw new Error('Informe explicitamente --nome "Nome do administrador".');
   const config = carregarConfig();
   const pool = criarPool(config);

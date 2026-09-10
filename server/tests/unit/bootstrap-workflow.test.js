@@ -10,6 +10,8 @@ test('workflow de bootstrap é manual, confirmado e não expõe segredos', () =>
   assert.match(workflow, /CRIAR-ADMIN-HOMOLOGACAO/);
   assert.match(workflow, /npm ci --include=dev/);
   assert.match(workflow, /npm run admin:bootstrap/);
+  assert.match(workflow, /run: npm run admin:bootstrap\s*$/m);
+  assert.doesNotMatch(workflow, /--nome|--email/);
   assert.doesNotMatch(workflow, /migrate-homologacao|npm run migrate/);
   for (const secret of ['APP_ORIGIN', 'DATABASE_URL', 'DATABASE_APP_ROLE', 'SESSION_SECRET', 'TOKEN_PEPPER', 'MFA_ENCRYPTION_KEY', 'RESEND_API_KEY', 'SMTP_FROM']) {
     assert.match(workflow, new RegExp(`secrets\\.${secret}`));
