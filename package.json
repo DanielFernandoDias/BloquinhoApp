@@ -18,7 +18,8 @@
     "test:integration": "node --test server/tests/integration/*.test.js",
     "migrate": "node server/scripts/migrate.js up",
     "migrate:status": "node server/scripts/migrate.js status",
-    "admin:bootstrap": "node server/scripts/bootstrap-admin.js"
+    "admin:bootstrap": "node server/scripts/bootstrap-admin.js",
+    "responsavel:ativar": "node server/scripts/activate-responsavel.js"
   },
   "dependencies": {
     "@hapi/iron": "^7.0.1",
