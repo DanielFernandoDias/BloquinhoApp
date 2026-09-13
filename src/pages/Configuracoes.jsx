@@ -34,7 +34,14 @@ async function prepararImagemPerfil(arquivo) {
   }
 }
 
-export default function Configuracoes() {
+const secoes = {
+  BACKUP: { titulo: 'Backup e recuperação', rota: '/configuracoes/backup' },
+  DADOS: { titulo: 'Atualizar seus dados', rota: '/configuracoes/dados' },
+  FEEDBACK: { titulo: 'Mensagem de feedback', rota: '/configuracoes/feedback' },
+  GARANTIA: { titulo: 'Termo de garantia', rota: '/configuracoes/garantia' },
+};
+
+export default function Configuracoes({ secaoAtiva = null }) {
   const [dados, setDados] = useState(db.getPrestador());
   const [aviso, setAviso] = useState('');
   const [backupPendente, setBackupPendente] = useState(null);
@@ -52,7 +59,7 @@ export default function Configuracoes() {
   useEffect(()=>{db.inicializar().then(()=>setDados(db.getPrestador())).catch(e=>setAviso(e.message));return db.subscribe(()=>setDados(db.getPrestador()));},[]);
 
   function campo(key, valor) { setDados((d) => ({ ...d, [key]: valor })); }
-  async function salvar() { try{await db.salvarPrestador(dados);setAviso('Configurações salvas.');}catch(err){setAviso(err.message);} }
+  async function salvar(secaoSalva) { try{await db.salvarPrestador(dados);setAviso(`${secaoSalva} salvo.`);}catch(err){setAviso(err.message);} }
   async function exportar() {
     try {
       const conteudo = await db.exportarBackup();
@@ -106,14 +113,19 @@ export default function Configuracoes() {
 
   return (
     <div className="content settings-page">
-      <div className="page-heading"><div><span className="eyebrow">PERFIL</span><h1>Perfil e configurações</h1></div></div>
+      <div className="page-heading"><div><span className="eyebrow">PERFIL</span><h1>{secaoAtiva ? secoes[secaoAtiva].titulo : 'Perfil e configurações'}</h1></div></div>
+      {!secaoAtiva && <nav className="settings-menu" aria-label="Seções de perfil">{Object.entries(secoes).map(([id, secao]) => <button key={id} type="button" onClick={() => navigate(secao.rota)}>{secao.titulo}</button>)}</nav>}
+      {secaoAtiva && <button type="button" className="settings-back" onClick={() => navigate('/configuracoes')}>← Voltar para Perfil e configurações</button>}
 
+      {secaoAtiva === 'DADOS' && <>
       <section className="card profile-editor">
         <img className="profile-preview" src={dados.imagemPerfil || bloquinho} alt={dados.nome ? `Imagem de ${dados.nome}` : 'Imagem do perfil'} />
         <div><h2>Imagem da empresa</h2><p>Esta imagem aparece no botão de perfil. Ela é reduzida antes de ser salva para ocupar menos espaço.</p><div className="profile-actions"><button className="btn btn-primary" onClick={() => inputImagem.current?.click()}>{dados.imagemPerfil ? 'Trocar imagem' : 'Adicionar imagem'}</button>{dados.imagemPerfil && <button className="btn" onClick={removerImagem}>Remover</button>}</div></div>
         <input ref={inputImagem} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={escolherImagem} />
       </section>
+      </>}
 
+      {secaoAtiva === 'BACKUP' && <>
       <section className="security-warning">
         <strong>Modo online com sessão protegida</strong>
         <p>Os dados operacionais ficam no PostgreSQL e são isolados pela empresa ativa. Continue mantendo backups verificáveis fora do servidor.</p>
@@ -127,24 +139,24 @@ export default function Configuracoes() {
         <input ref={inputArquivo} type="file" accept="application/json,.json" hidden onChange={escolherArquivo} />
         {backupPendente && <div className="restore-review"><strong>{backupPendente.nome}</strong><p>{backupPendente.resumo.exportadoEm ? `Exportado em ${formatDataHora(backupPendente.resumo.exportadoEm)}. ` : ''}{backupPendente.resumo.clientes} clientes, {backupPendente.resumo.ordens} OS, {backupPendente.resumo.pecas} peças, {backupPendente.resumo.recebimentos} recebimentos e {backupPendente.resumo.despesas} despesas. Destino: {backupPendente.resumo.destino.nome}.</p>{backupPendente.resumo.inconsistencias?.map((item,i)=><p className="form-error" key={i}>{item.mensagem}</p>)}<button className="btn btn-primary" disabled={backupPendente.resumo.inconsistencias?.length>0} onClick={restaurar}>Confirmar importação</button><button className="btn" onClick={() => setBackupPendente(null)}>Cancelar</button></div>}
       </div>
+      </>}
 
-      <p className="section-title">Seus dados</p>
+      {secaoAtiva === 'DADOS' && <><p className="section-title">Seus dados</p>
       <p className="section-help">Aparecem no cabeçalho do documento de serviço e garantia.</p>
       <div className="card"><div className="form-grid"><Campo label="Nome / Razão social" valor={dados.nome} onChange={(v) => campo('nome', v)} placeholder="Seu nome ou o da empresa" /><Campo label="CPF ou CNPJ" valor={dados.documento} onChange={(v) => campo('documento', v)} placeholder="000.000.000-00" /><Campo label="Endereço" valor={dados.endereco} onChange={(v) => campo('endereco', v)} placeholder="Bairro / cidade / UF" /><Campo label="Telefone / WhatsApp" valor={dados.telefone} onChange={(v) => campo('telefone', v)} placeholder="(61) 99999-0000" /><Campo label="Chave PIX" valor={dados.chavePix} onChange={(v) => campo('chavePix', v)} placeholder="Telefone, e-mail ou chave aleatória" /></div></div>
+      <button className="btn btn-primary btn-block spaced-button" onClick={() => salvar('Seus dados')}>Salvar seus dados</button></>}
 
-      <p className="section-title">Mensagem de feedback</p>
-      <p className="section-help">Use <code>{'{cliente}'}</code>, <code>{'{os}'}</code> e <code>{'{servico}'}</code>. O aplicativo abre a conversa; você confirma o envio no WhatsApp.</p>
-      <div className="card"><div className="field no-margin"><textarea rows="5" value={dados.mensagemFeedback} onChange={(e) => campo('mensagemFeedback', e.target.value)} /></div></div>
+      {secaoAtiva === 'FEEDBACK' && <><p className="section-title">Mensagem de feedback</p><p className="section-help">Use <code>{'{cliente}'}</code>, <code>{'{os}'}</code> e <code>{'{servico}'}</code>. O aplicativo abre a conversa; você confirma o envio no WhatsApp.</p><div className="card"><div className="field no-margin"><textarea rows="5" value={dados.mensagemFeedback} onChange={(e) => campo('mensagemFeedback', e.target.value)} /></div></div><button className="btn btn-primary btn-block spaced-button" onClick={() => salvar('Mensagem de feedback')}>Salvar mensagem</button></>}
 
+      {secaoAtiva === 'GARANTIA' && <>
       <p className="section-title">Termo de garantia</p>
       <p className="section-help">Texto existente preservado para sua revisão. Alterações jurídicas são de sua responsabilidade.</p>
-      <div className="card"><div className="field no-margin"><textarea rows="7" value={dados.termoGarantia} onChange={(e) => campo('termoGarantia', e.target.value)} /></div></div>
-      <button className="btn btn-primary btn-block spaced-button" onClick={salvar}>Salvar configurações</button>
+      <div className="card"><div className="field no-margin"><textarea rows="7" value={dados.termoGarantia} onChange={(e) => campo('termoGarantia', e.target.value)} /></div></div><button className="btn btn-primary btn-block spaced-button" onClick={() => salvar('Termo de garantia')}>Salvar termo</button></>}
       {aviso && <p className="notice">{aviso}</p>}
 
-      <section className="subscription-card"><div><span className="eyebrow">MEU PLANO</span><h3>Piloto operacional</h3><p>A cobrança de assinaturas não faz parte deste marco e não limita os cadastros da empresa.</p></div><Link className="btn" to="/planos">Meu Plano</Link></section>
+      {!secaoAtiva && <section className="subscription-card"><div><span className="eyebrow">MEU PLANO</span><h3>Piloto operacional</h3><p>A cobrança de assinaturas não faz parte deste marco e não limita os cadastros da empresa.</p></div><Link className="btn" to="/planos">Meu Plano</Link></section>}
 
-      <section className="logout-section"><button className="btn btn-danger btn-block" onClick={sair}>Sair da conta</button></section>
+      {!secaoAtiva && <section className="logout-section"><button className="btn btn-danger btn-block" onClick={sair}>Sair da conta</button></section>}
     </div>
   );
 }

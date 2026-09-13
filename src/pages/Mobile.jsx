@@ -126,18 +126,8 @@ export default function Mobile() {
 
       <button className="btn btn-primary btn-block fab" onClick={() => setModal('nova-os')}>+ Registrar atendimento</button>
 
-      <p className="section-title">Clientes</p>
-      <div className="card">
-        {clientes.map((c) => <div className="list-item" key={c.id}><div><p className="list-title">{c.nome}</p><p className="list-subtitle">{c.telefone || 'Sem telefone'} · {c.totalOS} OS</p></div><button className="action-link" onClick={() => setModal({ cliente: c })}>Editar</button></div>)}
-        {clientes.length === 0 && <p className="parts-empty">Nenhum cliente ainda.</p>}
-      </div>
-      <button className="btn btn-block spaced-button" onClick={() => setModal({ cliente: null })}>+ Novo cliente</button>
-      <button className="btn btn-block spaced-button" onClick={() => setModal('pecas')}>Gerenciar peças e materiais</button>
-
       {modal === 'nova-os' && <OrdemModal clientes={clientes} pecas={pecas} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
       {modal?.editar && <OrdemModal ordem={modal.editar} clientes={clientes} pecas={pecas} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
-      {Object.prototype.hasOwnProperty.call(modal || {}, 'cliente') && <ClienteModal cliente={modal.cliente} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
-      {modal === 'pecas' && <PecasModal pecas={pecas} onClose={() => setModal(null)} />}
       {modal?.concluir && <ConcluirOSModal ordem={db.getOrdem(modal.concluir.id)} onClose={() => setModal(null)} />}
       {modal?.receber && <RecebimentoModal ordem={db.getOrdem(modal.receber.id)} onClose={() => setModal(null)} />}
       {modal?.posConclusao && <PosConclusaoModal ordem={db.getOrdem(modal.posConclusao.id)} onClose={() => setModal(null)} />}

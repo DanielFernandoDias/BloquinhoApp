@@ -16,6 +16,8 @@ import Recuperacao from './pages/Recuperacao.jsx';
 import Mfa from './pages/Mfa.jsx';
 import SelecionarEmpresa from './pages/SelecionarEmpresa.jsx';
 import Admin from './pages/Admin.jsx';
+import Clientes from './pages/Clientes.jsx';
+import PecasMateriais from './pages/PecasMateriais.jsx';
 import bloquinho from './assets/Bloquinho.png';
 
 export default function App() {
@@ -61,23 +63,22 @@ export default function App() {
   const autenticado = !telaDeAuth && !telaOnboarding && Boolean(sessao);
   return (
     <div className="app-shell">
+      {autenticado && <aside className="desktop-sidebar" aria-label="Navegação principal"><div className="sidebar-brand"><img src={bloquinho} alt="" /> <strong>Bloquinho</strong></div><nav><NavLink to="/dashboard">▦ <span>Visão geral</span></NavLink><NavLink to="/app">▣ <span>Atendimentos</span></NavLink><NavLink to="/clientes">♙ <span>Clientes</span></NavLink><NavLink to="/pecas">▤ <span>Peças e materiais</span></NavLink><NavLink to="/configuracoes">⚙ <span>Perfil e configurações</span></NavLink>{sessao.acessoAdmin && <NavLink to="/admin">▥ <span>Administração</span></NavLink>}</nav></aside>}
       {!telaOnboarding && <div className="topbar">
         <div className="brand"><img src={bloquinho} alt="Bloquinho" className="brand-mark" /><p className="topbar-title">Bloquinho</p></div>
+        {autenticado && <div className="mobile-greeting"><strong>Olá, {prestador?.nome || sessao?.nome || 'você'}</strong><span>Seu negócio hoje</span></div>}
         {autenticado && <>
           <div className="mobile-menu-wrap" ref={menuRef}>
-            <button className="mobile-menu-trigger" type="button" aria-expanded={menuAberto} aria-controls="mobile-menu" onClick={() => setMenuAberto((aberto) => !aberto)}><span aria-hidden="true">☰</span> <span>Menu</span></button>
+            <button className="mobile-menu-trigger" type="button" aria-label="Abrir menu" aria-expanded={menuAberto} aria-controls="mobile-menu" onClick={() => setMenuAberto((aberto) => !aberto)}><span aria-hidden="true">☰</span></button>
+            {menuAberto && <button className="mobile-menu-backdrop" type="button" aria-label="Fechar menu" onClick={() => setMenuAberto(false)} />}
             {menuAberto && <nav id="mobile-menu" className="mobile-menu" aria-label="Menu principal">
-              <NavLink to="/app">Campo</NavLink>
-              <NavLink to="/dashboard">Gestão</NavLink>
-              <NavLink to="/configuracoes">Perfil</NavLink>
+              <NavLink to="/dashboard">Visão geral</NavLink>
+              <NavLink to="/app">Atendimentos</NavLink>
+              <NavLink to="/clientes">Clientes</NavLink>
+              <NavLink to="/pecas">Peças e materiais</NavLink>
+              <NavLink to="/configuracoes" className="mobile-menu-profile"><img src={prestador?.imagemPerfil || bloquinho} alt="" /><span>Perfil</span></NavLink>
             </nav>}
           </div>
-          <nav className="nav-toggle" aria-label="Navegação principal">
-            <NavLink to="/app" className={({ isActive }) => (isActive ? 'active' : '')}>Campo</NavLink>
-            <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>Gestão</NavLink>
-            {sessao.acessoAdmin && <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>Admin</NavLink>}
-          </nav>
-          <NavLink to="/configuracoes" className={({ isActive }) => `profile-button${isActive ? ' active' : ''}`} aria-label="Abrir perfil e configurações" title="Perfil e configurações"><img src={prestador?.imagemPerfil || bloquinho} alt="" /></NavLink>
         </>}
       </div>}
       <div className="route-transition" key={location.pathname}>
@@ -87,9 +88,16 @@ export default function App() {
           <Route path="/mfa" element={<ProtectedRoute><Mfa /></ProtectedRoute>} /><Route path="/selecionar-empresa" element={<ProtectedRoute><SelecionarEmpresa /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute exigirAdmin><Admin /></ProtectedRoute>} /><Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
           <Route path="/app" element={<ProtectedRoute exigirOnboarding><Mobile /></ProtectedRoute>} /><Route path="/dashboard" element={<ProtectedRoute exigirOnboarding><Dashboard /></ProtectedRoute>} />
-          <Route path="/configuracoes" element={<ProtectedRoute exigirOnboarding><Configuracoes /></ProtectedRoute>} /><Route path="/planos" element={<ProtectedRoute exigirOnboarding><Planos /></ProtectedRoute>} />
+          <Route path="/clientes" element={<ProtectedRoute exigirOnboarding><Clientes /></ProtectedRoute>} /><Route path="/pecas" element={<ProtectedRoute exigirOnboarding><PecasMateriais /></ProtectedRoute>} />
+          <Route path="/configuracoes" element={<ProtectedRoute exigirOnboarding><Configuracoes /></ProtectedRoute>} />
+          <Route path="/configuracoes/backup" element={<ProtectedRoute exigirOnboarding><Configuracoes secaoAtiva="BACKUP" /></ProtectedRoute>} />
+          <Route path="/configuracoes/dados" element={<ProtectedRoute exigirOnboarding><Configuracoes secaoAtiva="DADOS" /></ProtectedRoute>} />
+          <Route path="/configuracoes/feedback" element={<ProtectedRoute exigirOnboarding><Configuracoes secaoAtiva="FEEDBACK" /></ProtectedRoute>} />
+          <Route path="/configuracoes/garantia" element={<ProtectedRoute exigirOnboarding><Configuracoes secaoAtiva="GARANTIA" /></ProtectedRoute>} />
+          <Route path="/planos" element={<ProtectedRoute exigirOnboarding><Planos /></ProtectedRoute>} />
         </Routes>
       </div>
+      {autenticado && <nav className="mobile-bottom-nav" aria-label="Navegação rápida"><NavLink to="/dashboard">▦<span>Início</span></NavLink><NavLink to="/app">▣<span>Atendimentos</span></NavLink><NavLink to="/app" className="new-attendance" aria-label="Registrar atendimento">+</NavLink><NavLink to="/configuracoes">⚙<span>Perfil</span></NavLink></nav>}
       <InstallApp visivel={autenticado} />
     </div>
   );

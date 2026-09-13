@@ -21,18 +21,18 @@ export default function Login() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-intro"><span className="eyebrow">GESTÃO SIMPLES PARA PRESTADORES</span><h1>Seu serviço merece uma gestão à altura.</h1><p>Ordens, clientes, garantias e recebimentos em um só lugar.</p></div>
-      <div className="auth-card">
-      <p className="section-title">Entrar na sua conta</p>
+    <div className="auth-page auth-redesign">
+      <div className="auth-intro"><div className="login-brand"><span>B</span> Bloquinho</div><span className="eyebrow">GESTÃO PARA QUEM FAZ ACONTECER</span><h1>Seu trabalho organizado. Seu caixa sob controle.</h1><p>Ordens, clientes, garantias e recebimentos em um só lugar.</p><div className="login-preview"><span>Saldo do dia</span><strong>Gestão simples, do campo ao caixa.</strong><i /></div></div>
+      <div className="auth-card login-card">
+      <p className="section-title">Bem-vindo de volta</p><p className="login-copy">Entre para acompanhar seus serviços e recebimentos.</p>
       <form onSubmit={entrar} className="card">
         <div className="field">
-          <label>E-mail</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@email.com" required />
+          <label htmlFor="login-email">E-mail</label>
+          <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@email.com" required />
         </div>
         <div className="field" style={{ marginBottom: 4 }}>
-          <label>Senha</label>
-          <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
+          <label htmlFor="login-senha">Senha</label>
+          <input id="login-senha" type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
         </div>
         {erro && <p style={{ color: 'var(--danger-text)', fontSize: 13 }}>{erro}</p>}
         <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} type="submit" disabled={enviando}>{enviando?'Entrando…':'Entrar'}</button>

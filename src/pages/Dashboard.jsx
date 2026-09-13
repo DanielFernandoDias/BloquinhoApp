@@ -10,11 +10,12 @@ function inicioMes() { return `${hojeSaoPaulo().slice(0, 7)}-01`; }
 function formatarPeriodo(inicio, fim) { const fmt = (valor) => valor.split('-').reverse().slice(0, 2).join('/'); return `${fmt(inicio)}–${fmt(fim)}`; }
 
 export default function Dashboard() {
-  const [inicio, setInicio] = useState(inicioMes());
+  const [inicio, setInicio] = useState(hojeSaoPaulo());
   const [fim, setFim] = useState(hojeSaoPaulo());
   const [inicioAplicado, setInicioAplicado] = useState(inicio);
   const [fimAplicado, setFimAplicado] = useState(fim);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [periodoAtivo, setPeriodoAtivo] = useState('HOJE');
   const [aba, setAba] = useState('VISAO_GERAL');
   const [resumo, setResumo] = useState(null);
   const [carregando, setCarregando] = useState(true);
@@ -27,7 +28,7 @@ export default function Dashboard() {
     const carregarResumo = async (motivo = 'carregar') => {
       if (motivo === 'atualizar') setCarregando(true);
       try { const r = await db.resumoFinanceiro({ inicio: inicioAplicado, fim: fimAplicado }); if (ativo) { setResumo(r); setErro(''); } }
-      catch (err) { if (ativo) { setResumo(null); setErro(motivo === 'atualizar' ? 'A atualização da gestão falhou. Tente novamente.' : (err.message || 'Não foi possível carregar a gestão.')); } }
+      catch (err) { if (ativo) { if (motivo !== 'atualizar') setResumo(null); setErro(motivo === 'atualizar' ? 'A atualização da gestão falhou. Os dados exibidos podem estar desatualizados.' : (err.message || 'Não foi possível carregar a gestão.')); } }
       finally { if (ativo) setCarregando(false); }
     };
     carregarResumo();
@@ -38,10 +39,15 @@ export default function Dashboard() {
   const movimentos = useMemo(() => resumo ? [...resumo.recebimentos.map((r) => ({ ...r, tipo: 'ENTRADA', descricao: `${r.ordem?.numero || 'OS'} · ${r.cliente?.nome || 'Cliente'}` })), ...resumo.despesas.map((d) => ({ ...d, tipo: 'SAIDA' }))].sort((a, b) => new Date(b.dataHora) - new Date(a.dataHora)) : [], [resumo]);
   function aplicarFiltros(event) { event?.preventDefault(); if (!inicio || !fim || inicio > fim) { setErro('A data inicial deve ser anterior ou igual à data final.'); return; } setErro(''); setInicioAplicado(inicio); setFimAplicado(fim); setFiltrosAbertos(false); }
   function limparFiltros() { const novoInicio = inicioMes(); const novoFim = hojeSaoPaulo(); setInicio(novoInicio); setFim(novoFim); setInicioAplicado(novoInicio); setFimAplicado(novoFim); setErro(''); setFiltrosAbertos(false); }
+  function usarPeriodo(novoInicio, novoFim) { setInicio(novoInicio); setFim(novoFim); setInicioAplicado(novoInicio); setFimAplicado(novoFim); setFiltrosAbertos(false); }
+  function usarHoje() { const hoje = hojeSaoPaulo(); setPeriodoAtivo('HOJE'); usarPeriodo(hoje, hoje); }
+  function usarSemana() { const hoje = hojeSaoPaulo(); const data = new Date(`${hoje}T12:00:00-03:00`); const dia = data.getDay() || 7; data.setDate(data.getDate() - dia + 1); setPeriodoAtivo('SEMANA'); usarPeriodo(data.toISOString().slice(0, 10), hoje); }
+  function usarMes() { setPeriodoAtivo('MES'); usarPeriodo(inicioMes(), hojeSaoPaulo()); }
+  function usarMesPassado() { const [ano, mes] = hojeSaoPaulo().split('-').map(Number); const inicioAnterior = new Date(ano, mes - 2, 1).toISOString().slice(0, 10); const fimAnterior = new Date(ano, mes - 1, 0).toISOString().slice(0, 10); setPeriodoAtivo('MES_PASSADO'); usarPeriodo(inicioAnterior, fimAnterior); }
   async function excluirDespesa(despesa) { if (!window.confirm(`Excluir a despesa “${despesa.descricao}” de ${formatMoeda(despesa.valor)}?`)) return; try { await db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); } }
 
-  if (!carregando && resumo) return <>
-    <DashboardHome resumo={resumo} movimentos={movimentos} onExpense={() => setModal({ despesa: null })} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} />
+  if (resumo) return <>
+    <DashboardHome resumo={resumo} erro={erro} movimentos={movimentos} aba={aba} setAba={setAba} periodoAtivo={periodoAtivo} periodoLabel={{ HOJE: 'Hoje', SEMANA: 'Esta semana', MES: 'Este mês', MES_PASSADO: 'Mês passado' }[periodoAtivo] || 'Período selecionado'} atualizando={carregando} onExpense={() => setModal({ despesa: null })} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} onToday={usarHoje} onWeek={usarSemana} onMonth={usarMes} onPreviousMonth={usarMesPassado} />
     {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
   </>;
   if (erro) return <main className="content"><p className="form-error" role="alert">{erro}</p></main>;

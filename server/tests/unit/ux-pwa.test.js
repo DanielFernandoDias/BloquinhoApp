@@ -12,9 +12,11 @@ const html = fs.readFileSync('index.html', 'utf8');
 test('navegação móvel tem Menu único, páginas e fechamento acessível', () => {
   assert.match(app, /mobile-menu-trigger/);
   assert.match(app, /aria-expanded=\{menuAberto\}/);
-  assert.match(app, /to="\/app"[^>]*>Campo/);
-  assert.match(app, /to="\/dashboard"[^>]*>Gestão/);
-  assert.match(app, /to="\/configuracoes"[^>]*>Perfil/);
+  assert.match(app, /to="\/clientes"[^>]*>Clientes/);
+  assert.match(app, /to="\/pecas"[^>]*>Peças e materiais/);
+  assert.doesNotMatch(app, /to="\/app"[^>]*>Campo/);
+  assert.doesNotMatch(app, /to="\/dashboard"[^>]*>Gestão/);
+  assert.match(app, /to="\/configuracoes"[^>]*>.*Perfil/);
   assert.match(app, /event\.key === 'Escape'/);
   assert.match(app, /pointerdown/);
   assert.doesNotMatch(app, /mobile-nav/);
