@@ -77,3 +77,14 @@ Não execute a importação dos dados reais até concluir o backup PostgreSQL, a
 - [ ] Repetir testes, integração PostgreSQL, build e auditoria com Node.js 24.
 
 Até que o cenário PostgreSQL real e esta conferência sejam concluídos, a implementação deve ser tratada como pronta para validação local, não como publicação ou migração autorizada.
+## Gestão, navegação móvel e instalação PWA
+
+A Gestão é dividida em **Visão geral** e **Extrato**. A visão geral mostra indicadores e serviços concluídos; o extrato mostra recebimentos e despesas em ordem cronológica. “Serviços concluídos” é o valor contratado das OS concluídas no período. “Recebido” é o valor efetivamente registrado no caixa. OS abertas e total a receber representam a situação atual, enquanto os demais indicadores informam o período aplicado.
+
+O botão **Filtros** mantém o período aplicado visível quando fechado. A API de resumo suporta somente `inicio` e `fim`; datas inválidas são recusadas antes da consulta. Em telas estreitas o extrato usa cartões legíveis, sem depender de rolagem horizontal.
+
+A instalação usa os ícones PNG 192×192, 512×512 e 512×512 maskable, manifesto gerado pelo Vite PWA e service worker registrado na mesma origem. A captura de `beforeinstallprompt` ocorre desde a montagem inicial da aplicação, antes do login. O service worker não armazena API, sessão ou dados privados, e os dados dependem de conexão.
+
+O prompt **Instalar** só aparece quando o navegador fornece `beforeinstallprompt`. No Android/Chrome, use o menu ⋮ e “Instalar aplicativo” ou “Adicionar à tela inicial” quando o prompt não estiver disponível. No iPhone/iPad, use Safari → Compartilhar → “Adicionar à Tela de Início”. A publicação no Render e a verificação em dispositivos físicos devem ser confirmadas manualmente; esta validação local não teve acesso a um navegador Android ou iPhone conectado e não inclui capturas antes/depois.
+
+Esta melhoria não altera API, banco de dados ou dados reais.
