@@ -366,3 +366,73 @@ td { padding: 10px 12px; border-top: 0.5px solid var(--border); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+/* Gestão — composição alinhada à referência UX */
+.management-page { padding: 22px 22px 26px; }
+.management-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.management-header h1 { margin:0; font-size:24px; line-height:1.2; letter-spacing:-.03em; }
+.management-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.period-badge { display:inline-flex; align-items:center; min-height:35px; padding:0 11px; border-radius:100px; background:var(--accent-bg); color:var(--accent-text); font-size:11px; font-weight:700; }
+.filter-trigger { min-height:35px; padding:0 12px; border:1px solid var(--border); border-radius:9px; background:var(--surface); font-size:12px; font-weight:650; }
+.management-page > .management-tabs { width:max-content; margin:18px 0 21px; }
+.management-tabs { display:flex; gap:4px; padding:4px; border-radius:11px; background:var(--surface-muted); }
+.management-tabs button { min-height:36px; padding:0 14px; border:0; border-radius:8px; background:transparent; color:var(--text-secondary); font-size:12px; }
+.management-tabs button.active { background:var(--surface); color:var(--accent); font-weight:700; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+.management-page .period-filter { margin:0 0 18px; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.management-page .period-filter .filter-fields { display:flex; align-items:end; flex-wrap:wrap; gap:10px; }
+.management-page .period-filter .field { min-width:138px; }
+.management-page .period-filter label { color:var(--text-secondary); font-size:11px; }
+.management-page .period-filter input { min-height:35px; padding:5px 8px; border:1px solid var(--border); border-radius:8px; font-size:12px; }
+.management-page .filter-shortcuts { margin-top:10px; }
+.management-page .filter-shortcuts .btn { min-height:30px; padding:0 9px; font-size:11px; }
+.management-section + .management-section { margin-top:18px; }
+.management-section h2, .extract-heading h2 { margin:0 0 9px; font-size:14px; line-height:1.25; }
+.metric-grid { display:grid; gap:10px; }
+.metric-grid-two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.metric-grid-three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.metric-card { min-width:0; padding:13px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.metric-card.highlight { border-color:transparent; background:var(--accent-bg); }
+.metric-card small, .metric-card span { display:block; color:var(--text-secondary); font-size:10px; line-height:1.35; }
+.metric-card small { margin-bottom:6px; }
+.metric-card strong { display:block; color:var(--text-primary); font-size:19px; line-height:1.2; white-space:nowrap; }
+.metric-card.highlight strong { color:var(--accent-text); }
+.metric-card span { margin-top:4px; }
+.production-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.production-summary small { display:block; color:var(--text-secondary); font-size:10px; }
+.production-summary strong { display:block; margin:4px 0; font-size:20px; }
+.production-summary > span { color:var(--accent); font-weight:700; white-space:nowrap; }
+.extract-section { margin-top:0; }
+.extract-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+.extract-heading p { margin:0; color:var(--text-secondary); font-size:11px; }
+.extract-heading .btn { min-height:35px; padding:0 12px; font-size:12px; }
+.extract-ledger { overflow:hidden; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.extract-entry { display:grid; grid-template-columns:76px minmax(0,1fr) auto; align-items:center; gap:10px; padding:11px 12px; border-top:1px solid var(--border); }
+.extract-entry:first-child { border-top:0; }
+.extract-entry time { color:var(--text-secondary); font-size:10px; line-height:1.4; }
+.extract-entry strong { display:block; font-size:12px; line-height:1.35; }
+.extract-entry small { display:block; color:var(--text-secondary); font-size:10px; }
+.extract-entry b { font-size:12px; white-space:nowrap; }
+.extract-entry .row-actions { grid-column:2; }
+@media (max-width:699px) {
+  .management-page { padding:16px 14px 22px; }
+  .management-header { display:block; }
+  .management-header h1 { font-size:21px; }
+  .management-controls { justify-content:space-between; margin-top:11px; }
+  .management-page > .management-tabs { width:100%; margin:18px 0 21px; }
+  .management-tabs button { flex:1; }
+  .metric-grid-two, .metric-grid-three { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .metric-grid-three .metric-card:last-child { grid-column:1/-1; }
+  .metric-card strong { font-size:15px; }
+  .production-summary strong { font-size:20px; }
+  .extract-heading .btn { padding:0 10px; }
+  .extract-entry { grid-template-columns:minmax(0,1fr) auto; gap:6px; }
+  .extract-entry time { grid-column:1/-1; }
+  .extract-entry .row-actions { grid-column:1/-1; }
+  .mobile-menu { position:fixed; top:65px; right:0; left:0; min-width:0; border-radius:0; border-right:0; border-left:0; padding:10px 12px 12px; box-shadow:0 14px 24px rgba(22,34,29,.15); }
+  .mobile-menu a { min-height:46px; display:flex; align-items:center; padding:0 12px; font-size:13px; }
+}
+/* Navegação da proposta: links compactos no desktop */
+@media (min-width:700px) {
+  .nav-toggle { gap:18px; padding:0; background:transparent; }
+  .nav-toggle a { padding:0; border-radius:0; color:var(--text-secondary); font-size:12px; }
+  .nav-toggle a.active { background:transparent; color:var(--accent); font-weight:700; box-shadow:none; }
+}
