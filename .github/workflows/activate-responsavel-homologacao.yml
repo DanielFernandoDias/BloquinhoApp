@@ -1,0 +1,47 @@
+name: Ativar responsável pendente em homologação
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: Digite ATIVAR-RESPONSAVEL-HOMOLOGACAO para confirmar
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ativar:
+    if: ${{ inputs.confirmar == 'ATIVAR-RESPONSAVEL-HOMOLOGACAO' }}
+    runs-on: ubuntu-latest
+    environment: homologacao
+    env:
+      NODE_ENV: production
+      APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_APP_ROLE: ${{ secrets.DATABASE_APP_ROLE }}
+      DATABASE_SSL: 'true'
+      DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+      SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      TOKEN_PEPPER: ${{ secrets.TOKEN_PEPPER }}
+      MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+      TRUST_PROXY: render-single-proxy
+      EMAIL_PROVIDER: local
+      TEST_RESPONSAVEL_EMAIL: ${{ secrets.TEST_RESPONSAVEL_EMAIL }}
+      TEST_RESPONSAVEL_PASSWORD: ${{ secrets.TEST_RESPONSAVEL_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Validar confirmação
+        env:
+          CONFIRMACAO: ${{ inputs.confirmar }}
+        run: test "$CONFIRMACAO" = 'ATIVAR-RESPONSAVEL-HOMOLOGACAO'
+      - name: Ativar responsável existente
+        run: npm run responsavel:ativar
