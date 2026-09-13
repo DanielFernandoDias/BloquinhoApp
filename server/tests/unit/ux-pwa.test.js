@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 const app = fs.readFileSync('src/App.jsx', 'utf8');
 const dashboard = fs.readFileSync('src/pages/Dashboard.jsx', 'utf8');
+const dashboardHome = fs.readFileSync('src/components/DashboardHome.jsx', 'utf8');
 const install = fs.readFileSync('src/components/InstallApp.jsx', 'utf8');
 const vite = fs.readFileSync('vite.config.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
@@ -11,9 +12,11 @@ const html = fs.readFileSync('index.html', 'utf8');
 test('navegação móvel tem Menu único, páginas e fechamento acessível', () => {
   assert.match(app, /mobile-menu-trigger/);
   assert.match(app, /aria-expanded=\{menuAberto\}/);
-  assert.match(app, /to="\/app"[^>]*>Campo/);
-  assert.match(app, /to="\/dashboard"[^>]*>Gestão/);
-  assert.match(app, /to="\/configuracoes"[^>]*>Perfil/);
+  assert.match(app, /to="\/clientes"[^>]*>Clientes/);
+  assert.match(app, /to="\/pecas"[^>]*>Peças e materiais/);
+  assert.doesNotMatch(app, /to="\/app"[^>]*>Campo/);
+  assert.doesNotMatch(app, /to="\/dashboard"[^>]*>Gestão/);
+  assert.match(app, /to="\/configuracoes"[^>]*>.*Perfil/);
   assert.match(app, /event\.key === 'Escape'/);
   assert.match(app, /pointerdown/);
   assert.doesNotMatch(app, /mobile-nav/);
@@ -21,20 +24,22 @@ test('navegação móvel tem Menu único, páginas e fechamento acessível', () 
   assert.match(app, /querySelector\('a'\)\?\.focus/);
 });
 
-test('Gestão separa visão geral e extrato e preserva semântica financeira', () => {
-  for (const termo of ['Visão geral', 'Extrato', 'Filtros', 'Aplicar', 'Limpar', 'Serviços concluídos', 'Recebido', 'Situação atual', 'role="alert"', 'role="status"']) assert.match(dashboard, new RegExp(termo));
+test('Gestão segue a hierarquia visual aprovada', () => {
+  for (const termo of ['Gestão', 'Visão geral', 'Extrato', 'Situação atual', 'Movimentação no período', 'Produção no período', 'Filtros', 'Aplicar', 'Limpar', 'Recebido', 'Serviços concluídos', 'role="alert"', 'role="status"']) assert.match(dashboard, new RegExp(termo));
   assert.match(dashboard, /db\.resumoFinanceiro\(\{ inicio: inicioAplicado, fim: fimAplicado \}\)/);
   assert.match(dashboard, /inicio > fim/);
-  assert.match(dashboard, /Somente o período é suportado pela API/);
-  assert.match(dashboard, /extract-list/);
+  assert.match(dashboard, /metric-grid-three/);
+  assert.match(dashboard, /production-summary/);
+  assert.doesNotMatch(dashboard, /dashboard-hero|hero-orb/);
 });
 
-test('cartões móveis do extrato preservam metadados dos lançamentos', () => {
-  const trecho = dashboard.slice(dashboard.indexOf('className="extract-list"'), dashboard.indexOf('</section>}', dashboard.indexOf('className="extract-list"')));
-  assert.match(trecho, /Data e hora:/);
-  assert.match(trecho, /Categoria:/);
-  assert.match(trecho, /Forma:/);
-  assert.match(trecho, /OS:/);
+test('Extrato preserva hierarquia de lançamentos e metadados', () => {
+  assert.match(dashboard, /extract-ledger/);
+  assert.match(dashboard, /extract-entry/);
+  assert.match(dashboard, /formatDataHora\(m\.dataHora\)/);
+  assert.match(dashboard, /Categoria|Despesa ·/);
+  assert.match(dashboard, /Forma|formaPagamento/);
+  assert.match(dashboard, /OS vinculada/);
 });
 
 test('falha de atualização não mantém resumo antigo como se estivesse atualizado', () => {
