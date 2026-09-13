@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import Mobile from './pages/Mobile.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -63,7 +63,7 @@ export default function App() {
   const autenticado = !telaDeAuth && !telaOnboarding && Boolean(sessao);
   return (
     <div className="app-shell">
-      {autenticado && <aside className="desktop-sidebar" aria-label="Navegação principal"><div className="sidebar-brand"><img src={bloquinho} alt="" /> <strong>Bloquinho</strong></div><nav><NavLink to="/dashboard">▦ <span>Visão geral</span></NavLink><NavLink to="/app">▣ <span>Atendimentos</span></NavLink><NavLink to="/clientes">♙ <span>Clientes</span></NavLink><NavLink to="/pecas">▤ <span>Peças e materiais</span></NavLink><NavLink to="/configuracoes">⚙ <span>Perfil e configurações</span></NavLink>{sessao.acessoAdmin && <NavLink to="/admin">▥ <span>Administração</span></NavLink>}</nav></aside>}
+      {autenticado && <aside className="desktop-sidebar" aria-label="Navegação principal"><div className="sidebar-brand"><img src={bloquinho} alt="" /> <strong>Bloquinho</strong></div><nav><NavLink to="/dashboard">▦ <span>Visão geral</span></NavLink><NavLink to="/app">▣ <span>Atendimentos</span></NavLink><NavLink to="/clientes">♙ <span>Clientes</span></NavLink><NavLink to="/pecas">▤ <span>Peças e materiais</span></NavLink>{sessao.acessoAdmin && <NavLink to="/admin">▥ <span>Administração</span></NavLink>}</nav><NavLink to="/configuracoes" className="sidebar-profile">{prestador?.nome || sessao?.nome || 'Perfil'}</NavLink></aside>}
       {!telaOnboarding && <div className="topbar">
         <div className="brand"><img src={bloquinho} alt="Bloquinho" className="brand-mark" /><p className="topbar-title">Bloquinho</p></div>
         {autenticado && <div className="mobile-greeting"><strong>Olá, {prestador?.nome || sessao?.nome || 'você'}</strong><span>Seu negócio hoje</span></div>}
@@ -79,6 +79,7 @@ export default function App() {
               <NavLink to="/configuracoes" className="mobile-menu-profile"><img src={prestador?.imagemPerfil || bloquinho} alt="" /><span>Perfil</span></NavLink>
             </nav>}
           </div>
+          <NavLink to="/configuracoes" className="profile-button" aria-label="Abrir perfil e configurações"><img src={prestador?.imagemPerfil || bloquinho} alt="" /></NavLink>
         </>}
       </div>}
       <div className="route-transition" key={location.pathname}>
@@ -102,3 +103,4 @@ export default function App() {
     </div>
   );
 }
+
