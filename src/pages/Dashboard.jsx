@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CATEGORIAS_DESPESA, db } from '../lib/remote-store.js';
 import { agoraInputSaoPaulo, formatDataHora, formatMoeda, inputSaoPauloParaISO, isoParaInputSaoPaulo, statusPagamentoLabel } from '../lib/format.js';
 import Modal from '../components/Modal.jsx';
+import DashboardHome from '../components/DashboardHome.jsx';
 
 const FORMAS_PAGAMENTO = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Transferência', 'Boleto', 'Outro'];
 function hojeSaoPaulo() { return agoraInputSaoPaulo().slice(0, 10); }
@@ -38,6 +39,13 @@ export default function Dashboard() {
   function aplicarFiltros(event) { event?.preventDefault(); if (!inicio || !fim || inicio > fim) { setErro('A data inicial deve ser anterior ou igual à data final.'); return; } setErro(''); setInicioAplicado(inicio); setFimAplicado(fim); setFiltrosAbertos(false); }
   function limparFiltros() { const novoInicio = inicioMes(); const novoFim = hojeSaoPaulo(); setInicio(novoInicio); setFim(novoFim); setInicioAplicado(novoInicio); setFimAplicado(novoFim); setErro(''); setFiltrosAbertos(false); }
   async function excluirDespesa(despesa) { if (!window.confirm(`Excluir a despesa “${despesa.descricao}” de ${formatMoeda(despesa.valor)}?`)) return; try { await db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); } }
+
+  if (!carregando && resumo) return <>
+    <DashboardHome resumo={resumo} movimentos={movimentos} onExpense={() => setModal({ despesa: null })} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} />
+    {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
+  </>;
+  if (erro) return <main className="content"><p className="form-error" role="alert">{erro}</p></main>;
+  return <main className="content"><p className="loading-state" role="status">Carregando gestão…</p></main>;
 
   return <main className="content management-page">
     <header className="management-header"><div><h1>Gestão</h1></div><div className="management-controls"><span className="period-badge">Este mês · {formatarPeriodo(inicioAplicado, fimAplicado)}</span><button className="btn filter-trigger" type="button" aria-expanded={filtrosAbertos} aria-controls="management-filters" onClick={() => setFiltrosAbertos((aberto) => !aberto)}>⚙ <span>Filtros</span></button></div></header>

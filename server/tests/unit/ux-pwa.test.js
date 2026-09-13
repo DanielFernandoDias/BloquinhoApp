@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 const app = fs.readFileSync('src/App.jsx', 'utf8');
 const dashboard = fs.readFileSync('src/pages/Dashboard.jsx', 'utf8');
+const dashboardHome = fs.readFileSync('src/components/DashboardHome.jsx', 'utf8');
 const install = fs.readFileSync('src/components/InstallApp.jsx', 'utf8');
 const vite = fs.readFileSync('vite.config.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
