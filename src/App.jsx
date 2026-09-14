@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import Mobile from './pages/Mobile.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -103,4 +103,3 @@ export default function App() {
     </div>
   );
 }
-
