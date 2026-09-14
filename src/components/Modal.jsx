@@ -25,7 +25,7 @@ export default function Modal({ title, onClose, children, wide = false }) {
   }, [onClose]);
   const conteudo = <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`modal-sheet${wide ? ' modal-wide' : ''}`} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex="-1">
-      <div className="modal-header"><h2 id="modal-title">{title}</h2><button className="modal-close" type="button" onClick={onClose} aria-label="Fechar janela">Fechar</button></div>
+      <div className="modal-header"><h2 id="modal-title">{title}</h2><button className="modal-close" type="button" onClick={onClose} aria-label="Fechar janela">×</button></div>
       <div className="modal-content">{children}</div>
     </div>
   </div>;

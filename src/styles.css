@@ -522,7 +522,7 @@ td { padding: 10px 12px; border-top: 0.5px solid var(--border); }
   .modal-backdrop { padding:0; }
   .modal-sheet, .modal-sheet.modal-wide { width:100%; max-width:none; max-height:92dvh; padding:16px; border-radius:16px 16px 0 0; box-shadow:0 -8px 30px rgba(8,40,28,.18); }
   .modal-header { top:-16px; margin:-16px -16px 14px; padding:12px 16px; min-height:52px; }
-  .modal-close { min-width:64px; width:auto; padding:0 10px; font-size:12px; font-weight:750; }
+  .modal-close { min-width:36px; width:36px; padding:0; font-size:23px; font-weight:400; }
   .form-grid, .parts-grid { gap:0; }
   .field input, .field select, .field textarea { min-height:44px; }
   .modal-sheet .btn-block { min-height:44px; }
@@ -555,3 +555,48 @@ td { padding: 10px 12px; border-top: 0.5px solid var(--border); }
 }
 @keyframes mobile-menu-slide-in { from { transform:translateX(-100%); opacity:.7; } to { transform:translateX(0); opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .mobile-menu { animation:none; } }
+
+@media (min-width:700px) {
+  .home-grid { grid-template-columns:1.55fr 1fr; }
+  .home-grid .cashflow-card { grid-column:1; grid-row:1; }
+  .home-grid .expense-categories-card { grid-column:2; grid-row:1; }
+  .home-grid .services-card { grid-column:1 / -1; grid-row:2; }
+}
+@media (max-width:699px) {
+  .home-grid .cashflow-card, .home-grid .expense-categories-card, .home-grid .services-card { grid-column:1; grid-row:auto; }
+}
+
+/* Refinamento visual dos cards de gestão */
+.home-grid .cashflow-card,
+.home-grid .expense-categories-card,
+.home-grid .services-card {
+  border-color:#c9d9d0;
+  box-shadow:0 2px 8px rgba(14,67,47,.04);
+}
+.home-grid .cashflow-card header,
+.home-grid .expense-categories-card header,
+.home-grid .services-card header { margin-bottom:8px; }
+.home-grid .cashflow-card h2,
+.home-grid .expense-categories-card h2,
+.home-grid .services-card h2 { font-size:18px; letter-spacing:-.02em; }
+.home-grid .cashflow-card header p,
+.home-grid .expense-categories-card header p,
+.home-grid .services-card header p { line-height:1.4; }
+.home-grid .chart-key { align-items:center; padding:6px 9px; border:1px solid #e0ebe4; border-radius:8px; background:#f8fbf9; font-size:11px; }
+.home-grid .mini-chart { margin-top:14px; border-color:#cbdcd2; background:linear-gradient(to top,rgba(33,131,93,.035),transparent 55%); }
+.home-grid .mini-chart .bar { width:11px; border-radius:5px 5px 1px 1px; }
+.home-grid .expense-categories-card .category-row { margin-top:16px; }
+.home-grid .expense-categories-card .category-row > div { font-size:13px; }
+.home-grid .expense-categories-card .category-row i { height:9px; margin-top:7px; background:#e1f0e7; }
+.home-grid .services-card { display:flex; flex-direction:column; }
+.home-grid .services-card .service-summary-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:13px 0; border-top:1px solid #e2ebe5; }
+.home-grid .services-card .service-summary-row:first-of-type { margin-top:4px; }
+.home-grid .services-card .service-summary-row strong,
+.home-grid .services-card .service-summary-row small { display:block; }
+.home-grid .services-card .service-summary-row small { margin-top:3px; color:#61796f; font-size:11px; }
+.home-grid .services-card .service-summary-row b { color:#0d3e2d; white-space:nowrap; }
+@media (max-width:699px) {
+  .home-grid .cashflow-card, .home-grid .expense-categories-card, .home-grid .services-card { box-shadow:none; }
+  .home-grid .chart-key { padding:4px 6px; font-size:10px; }
+  .home-grid .mini-chart { overflow:hidden; }
+}
