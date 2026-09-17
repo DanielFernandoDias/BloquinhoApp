@@ -75,4 +75,3 @@ export async function confirmarGrupoConciliacao(pool, empresaId, usuarioId, dado
 
 export async function desfazerGrupoConciliacao(pool,empresaId,usuarioId,id,motivo){return emTransacao(pool,async c=>{const g=await c.query('SELECT * FROM grupos_conciliacao_financeira WHERE empresa_id=$1 AND id=$2 AND desfeito_em IS NULL FOR UPDATE',[empresaId,id]);if(!g.rowCount)throw naoEncontrado('Grupo de conciliação não encontrado.');await c.query('UPDATE grupos_conciliacao_financeira SET desfeito_por=$3,desfeito_em=now(),motivo_desfazimento=$4 WHERE empresa_id=$1 AND id=$2',[empresaId,id,usuarioId,texto(motivo,'motivo',1000)]);await c.query('UPDATE itens_grupo_conciliacao_financeira SET desfeito_em=now() WHERE empresa_id=$1 AND grupo_id=$2 AND desfeito_em IS NULL',[empresaId,id]);await c.query("UPDATE transacoes_bancarias SET situacao='PENDENTE' WHERE empresa_id=$1 AND id=$2",[empresaId,g.rows[0].transacao_bancaria_id]);return{ok:true};});}
 export { lerArquivoFinanceiro };
-

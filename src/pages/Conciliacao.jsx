@@ -122,5 +122,3 @@ function CampoDados({ dados, setDados, categorias, despesa }) {
   const campo = (nome, valor) => setDados((atual) => ({ ...atual, [nome]: valor }));
   return <><div className="field"><label>Descrição</label><input value={dados.descricao} onChange={(e) => campo('descricao', e.target.value)} /></div>{despesa && <div className="field"><label>Categoria</label><select value={dados.categoriaId} onChange={(e) => campo('categoriaId', e.target.value)}><option value="">Selecione</option>{categorias.map((categoria) => <option key={categoria.id} value={categoria.id}>{categoria.nome}</option>)}</select></div>}<div className="form-grid"><div className="field"><label>Valor (R$)</label><input type="number" min="0.01" step="0.01" value={dados.valor} onChange={(e) => campo('valor', e.target.value)} /></div><div className="field"><label>Data e hora</label><input type="datetime-local" value={dados.dataHora || agora()} onChange={(e) => campo('dataHora', e.target.value)} /></div></div></>;
 }
-
-
