@@ -170,6 +170,14 @@ export function totalItens(itens) {
 }
 
 export async function registrarRecebimentoTransacional(cliente, empresaId, ordemId, dados) {
+  // Serializa requisições que reutilizam a mesma chave antes da consulta de
+  // idempotência. O bloqueio é transacional e não interfere em chaves distintas.
+  if (dados.chaveIdempotencia) {
+    await cliente.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`${empresaId}:${dados.chaveIdempotencia}`]
+    );
+  }
   const ordem = await cliente.query(`
     SELECT valor_total_centavos, valor_recebido_legado_centavos, data_conclusao
       FROM ordens_servico WHERE empresa_id = $1 AND id = $2 FOR UPDATE
