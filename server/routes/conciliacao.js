@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { rota } from '../middleware/async.js';
 import { naoEncontrado } from '../errors.js';
-import { confirmarConciliacao, criarConta, desfazerConciliacao, importarArquivo, listarContas, listarPendentes, previsualizarArquivo } from '../services/conciliacao.js';
+import { confirmarConciliacao, confirmarGrupoConciliacao, criarConta, desfazerConciliacao, desfazerGrupoConciliacao, importarArquivo, listarContas, listarExtratoConciliado, listarLancamentosAgrupados, listarPendentes, previsualizarArquivo } from '../services/conciliacao.js';
 
 const uuid = z.string().uuid();
 const arquivo = z.object({ contaId: uuid, origem: z.enum(['OFX','CSV']), conteudo: z.string().min(1).max(5 * 1024 * 1024), nomeArquivo: z.string().trim().min(1).max(300), mapeamento: z.object({ data:z.string().optional(), descricao:z.string().optional(), valor:z.string().optional(), credito:z.string().optional(), debito:z.string().optional(), identificador:z.string().optional(), linhaCabecalho:z.coerce.number().int().min(1).max(5000).optional(), delimitador:z.enum(['AUTO','VIRGULA','PONTO_VIRGULA','TAB']).optional(), formatoData:z.enum(['AUTO','DD/MM/AAAA','DD-MM-AAAA','AAAA-MM-DD']).optional() }).strict().optional().default({}) }).strict();
@@ -18,7 +18,11 @@ export function criarRotasConciliacao({ pool, auth }) {
   router.post('/conciliacao/preview', rota(async (req,res) => res.json(await previsualizarArquivo(pool,req.empresa.id,arquivo.parse(req.body)))));
   router.post('/conciliacao/importacoes', rota(async (req,res) => res.status(201).json(await importarArquivo(pool,req.empresa.id,req.usuario.id,arquivo.parse(req.body)))));
   router.get('/conciliacao/transacoes', rota(async (req,res) => { const dados=consulta.parse(req.query); res.json(await listarPendentes(pool,req.empresa.id,dados.contaId,dados)); }));
+  router.get('/conciliacao/extrato', rota(async (req,res) => res.json(await listarExtratoConciliado(pool,req.empresa.id,{inicio:dataFiltro.parse(req.query.inicio),fim:dataFiltro.parse(req.query.fim)}))));
   router.post('/conciliacao/confirmacoes', rota(async (req,res) => res.status(201).json(await confirmarConciliacao(pool,req.empresa.id,req.usuario.id,z.object({transacaoId:uuid,lancamentoId:uuid,tipoLancamento:z.enum(['DESPESA','RECEBIMENTO'])}).strict().parse(req.body)))));
-  router.post('/conciliacao/confirmacoes/:id/desfazer', rota(async (req,res) => res.json(await desfazerConciliacao(pool,req.empresa.id,req.usuario.id,uuid.parse(req.params.id),z.object({motivo:z.string().trim().min(1).max(1000)}).strict().parse(req.body).motivo))));
+  router.get('/conciliacao/transacoes/:id/lancamentos-agrupados', rota(async (req,res) => res.json(await listarLancamentosAgrupados(pool,req.empresa.id,uuid.parse(req.params.id)))));
+  router.post('/conciliacao/grupos', rota(async (req,res) => { const dados=z.object({transacaoId:uuid,itens:z.array(z.object({lancamentoId:uuid,tipoLancamento:z.enum(['DESPESA','RECEBIMENTO'])}).strict()).min(2).max(100)}).strict().parse(req.body); res.status(201).json(await confirmarGrupoConciliacao(pool,req.empresa.id,req.usuario.id,dados)); }));
+  router.post('/conciliacao/grupos/:id/desfazer', rota(async (req,res) => res.json(await desfazerGrupoConciliacao(pool,req.empresa.id,req.usuario.id,uuid.parse(req.params.id),z.object({motivo:z.string().trim().max(1000).optional().default('')}).strict().parse(req.body || {}).motivo))));
+  router.post('/conciliacao/confirmacoes/:id/desfazer', rota(async (req,res) => res.json(await desfazerConciliacao(pool,req.empresa.id,req.usuario.id,uuid.parse(req.params.id),z.object({motivo:z.string().trim().max(1000).optional().default('')}).strict().parse(req.body || {}).motivo))));
   return router;
 }

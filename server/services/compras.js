@@ -153,6 +153,17 @@ export async function cancelarCompra(pool, empresaId, compraId) {
     const compra = await carregarCompra(cliente, empresaId, compraId, { bloquear: true });
     if (compra.situacao === 'CANCELADA') return linhaCompra(compra);
     const pagamentos = await cliente.query('SELECT 1 FROM alocacoes_pagamento_compra WHERE empresa_id=$1 AND compra_id=$2 LIMIT 1', [empresaId, compraId]);
+    const conciliada = await cliente.query(`SELECT 1
+      FROM pagamentos_compra p
+      WHERE p.empresa_id=$1 AND EXISTS (
+        SELECT 1 FROM conciliacoes_financeiras c
+        WHERE c.empresa_id=p.empresa_id AND c.tipo_lancamento='DESPESA' AND c.lancamento_id=p.despesa_id AND c.desfeito_em IS NULL
+        UNION ALL
+        SELECT 1 FROM itens_grupo_conciliacao_financeira g
+        WHERE g.empresa_id=p.empresa_id AND g.tipo_lancamento='DESPESA' AND g.lancamento_id=p.despesa_id AND g.desfeito_em IS NULL
+      ) AND EXISTS (SELECT 1 FROM alocacoes_pagamento_compra a WHERE a.empresa_id=p.empresa_id AND a.pagamento_id=p.id AND a.compra_id=$2)
+      LIMIT 1`, [empresaId, compraId]);
+    if (conciliada.rowCount) throw conflito('A compra possui um pagamento conciliado. Desfaça a conciliação antes de cancelar.');
     if (pagamentos.rowCount) throw conflito('Não é possível cancelar uma compra que possui pagamentos associados.');
     if (compra.situacao === 'CONFIRMADA') {
       const bloqueadas = await cliente.query(`SELECT 1 FROM unidades_equipamento WHERE empresa_id=$1 AND compra_id=$2 AND situacao<>'DISPONIVEL' LIMIT 1`, [empresaId, compraId]);

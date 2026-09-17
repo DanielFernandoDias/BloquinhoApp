@@ -22,7 +22,9 @@ export default function Dashboard() {
   const [modal, setModal] = useState(null);
   const [erro, setErro] = useState('');
   const [categorias, setCategorias] = useState([]);
+  const [extratoConciliado, setExtratoConciliado] = useState([]);
   useEffect(()=>{db.listarCategoriasDespesa().then(setCategorias).catch(()=>setCategorias([]));},[]);
+  useEffect(()=>{db.listarExtratoConciliado({inicio:inicioAplicado,fim:fimAplicado}).then(setExtratoConciliado).catch((e)=>setErro(e.message));},[inicioAplicado,fimAplicado]);
 
   useEffect(() => {
     let ativo = true;
@@ -49,7 +51,7 @@ export default function Dashboard() {
   async function excluirDespesa(despesa) { if (!window.confirm(`Excluir a despesa “${despesa.descricao}” de ${formatMoeda(despesa.valor)}?`)) return; try { await db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); } }
 
   if (resumo) return <>
-    <DashboardHome resumo={resumo} erro={erro} movimentos={movimentos} aba={aba} setAba={setAba} periodoAtivo={periodoAtivo} periodoLabel={{ HOJE: 'Hoje', SEMANA: 'Esta semana', MES: 'Este mês', MES_PASSADO: 'Mês passado' }[periodoAtivo] || 'Período selecionado'} atualizando={carregando} onExpense={() => setModal({ despesa: null })} onEditExpense={(despesa) => setModal({ despesa })} onDeleteExpense={excluirDespesa} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} onToday={usarHoje} onWeek={usarSemana} onMonth={usarMes} onPreviousMonth={usarMesPassado} />
+    <DashboardHome resumo={resumo} erro={erro} movimentos={movimentos} extratoConciliado={extratoConciliado} aba={aba} setAba={setAba} periodoAtivo={periodoAtivo} periodoLabel={{ HOJE: 'Hoje', SEMANA: 'Esta semana', MES: 'Este mês', MES_PASSADO: 'Mês passado' }[periodoAtivo] || 'Período selecionado'} atualizando={carregando} onExpense={() => window.location.assign('/compras')} onEditExpense={() => window.location.assign('/compras')} onDeleteExpense={() => window.location.assign('/compras')} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} onToday={usarHoje} onWeek={usarSemana} onMonth={usarMes} onPreviousMonth={usarMesPassado} />
     {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} categorias={categorias} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
   </>;
   if (erro) return <main className="content"><p className="form-error" role="alert">{erro}</p></main>;

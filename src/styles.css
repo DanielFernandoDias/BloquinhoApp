@@ -829,3 +829,4 @@ td { padding: 10px 12px; border-top: 0.5px solid var(--border); }
 .allocation-list label { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.65rem; border:1px solid var(--border,#d8e3dc); border-radius:.5rem; }
 .allocation-list small { display:block; }
 .allocation-list input { max-width:8rem; }
+.topbar-back{display:inline-flex;align-items:center;justify-content:center;width:2.25rem;height:2.25rem;margin-right:.5rem;border:1px solid var(--border,#cbd5d1);border-radius:.55rem;background:var(--surface,#fff);color:var(--text,#123);font-size:1.35rem;line-height:1;cursor:pointer}

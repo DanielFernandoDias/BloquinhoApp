@@ -38,6 +38,16 @@ export function linhaRecebimento(item) {
     formaPagamento: item.forma_pagamento,
     observacao: item.observacao,
     chaveIdempotencia: item.chave_idempotencia,
+    meioPagamentoId: item.meio_pagamento_id || null,
+    meioPagamentoNome: item.meio_pagamento_nome || null,
+    parcelas: item.parcelas || null,
+    percentualBase: item.percentual_base === null || item.percentual_base === undefined ? null : String(item.percentual_base),
+    percentualAdicional: item.percentual_adicional === null || item.percentual_adicional === undefined ? null : String(item.percentual_adicional),
+    percentualTotal: item.percentual_total === null || item.percentual_total === undefined ? null : String(item.percentual_total),
+    taxaCalculada: item.taxa_calculada_centavos === null || item.taxa_calculada_centavos === undefined ? null : deCentavos(item.taxa_calculada_centavos),
+    taxaAplicada: item.taxa_aplicada_centavos === null || item.taxa_aplicada_centavos === undefined ? null : deCentavos(item.taxa_aplicada_centavos),
+    valorLiquido: item.valor_liquido_centavos === null || item.valor_liquido_centavos === undefined ? null : deCentavos(item.valor_liquido_centavos),
+    taxaAjusteMotivo: item.taxa_ajuste_motivo || null,
   };
 }
 
@@ -181,11 +191,39 @@ export async function registrarRecebimentoTransacional(cliente, empresaId, ordem
   const recebido = BigInt(soma.rows[0].total) + BigInt(ordem.rows[0].valor_recebido_legado_centavos);
   const saldo = BigInt(ordem.rows[0].valor_total_centavos) - recebido;
   if (dados.valorCentavos > saldo) throw conflito(`O recebimento ultrapassa o saldo de R$ ${deCentavos(saldo).toFixed(2).replace('.', ',')}.`);
+  if (!dados.meioPagamentoId) {
+    const { rows } = await cliente.query(`INSERT INTO recebimentos (empresa_id, ordem_id, valor_centavos, data_hora, forma_pagamento, observacao, chave_idempotencia) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`, [empresaId, ordemId, dados.valorCentavos.toString(), dados.dataHora, dados.formaPagamento, dados.observacao, dados.chaveIdempotencia || null]);
+    return rows[0];
+  }
+  const taxa = await calcularTaxaRecebimento(cliente, empresaId, dados);
   const { rows } = await cliente.query(`
-    INSERT INTO recebimentos (empresa_id, ordem_id, valor_centavos, data_hora, forma_pagamento, observacao, chave_idempotencia)
-    VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *
-  `, [empresaId, ordemId, dados.valorCentavos.toString(), dados.dataHora, dados.formaPagamento, dados.observacao, dados.chaveIdempotencia || null]);
+    INSERT INTO recebimentos (empresa_id, ordem_id, valor_centavos, data_hora, forma_pagamento, observacao, chave_idempotencia, meio_pagamento_id, meio_pagamento_nome, parcelas, percentual_base, percentual_adicional, percentual_total, taxa_calculada_centavos, taxa_aplicada_centavos, taxa_ajuste_motivo, valor_liquido_centavos)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $3::bigint-$15::bigint) RETURNING *
+  `, [empresaId, ordemId, dados.valorCentavos.toString(), dados.dataHora, dados.formaPagamento, dados.observacao, dados.chaveIdempotencia || null, taxa?.id || null, taxa?.nome || null, taxa?.parcelas || null, taxa?.base || null, taxa?.adicional || null, taxa?.total || null, taxa?.calculada.toString() || '0', taxa?.aplicada.toString() || '0', taxa?.motivo || null]);
+  if (taxa && taxa.aplicada > 0n) {
+    let categoria = (await cliente.query(`SELECT id,nome,situacao FROM categorias_despesa WHERE empresa_id=$1 AND lower(regexp_replace(btrim(nome),'\\s+',' ','g'))=lower('Taxas')`, [empresaId])).rows[0];
+    if (!categoria) categoria = (await cliente.query('INSERT INTO categorias_despesa(empresa_id,nome,situacao) VALUES($1,$2,\'ATIVA\') RETURNING id,nome,situacao', [empresaId, 'Taxas'])).rows[0];
+    if (categoria.situacao !== 'ATIVA') throw conflito('A categoria Taxas está inativa. Reative-a explicitamente antes de registrar este recebimento.');
+    const descricao = `Taxa ${taxa.nome}${taxa.parcelas > 1 ? ` (${taxa.parcelas}x)` : ''} · atendimento ${ordemId}`;
+    await cliente.query(`INSERT INTO despesas (empresa_id,ordem_id,descricao,categoria,categoria_id,valor_centavos,data_hora,forma_pagamento,observacao,recebimento_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [empresaId, ordemId, descricao, categoria.nome, categoria.id, taxa.aplicada.toString(), dados.dataHora, dados.formaPagamento, taxa.motivo ? `Ajuste manual: ${taxa.motivo}` : 'Taxa calculada sobre o recebimento bruto.', rows[0].id]);
+  }
   return rows[0];
+}
+
+function percentualEscala(valor) { const s = String(valor ?? '0').trim().replace(',', '.'); const [inteiro, fracao = ''] = s.split('.'); return BigInt(inteiro || '0') * 10000n + BigInt((fracao + '0000').slice(0, 4)); }
+function taxaCentavos(bruto, percentual) { const escala = percentualEscala(percentual); return (bruto * escala + 500000n) / 1000000n; }
+async function calcularTaxaRecebimento(cliente, empresaId, dados) {
+  if (!dados.meioPagamentoId) return null;
+  const meio = (await cliente.query('SELECT id,nome,parcelas,percentual_base,percentual_adicional,situacao FROM meios_pagamento WHERE empresa_id=$1 AND id=$2 FOR SHARE', [empresaId, dados.meioPagamentoId])).rows[0];
+  if (!meio) throw validacao('Meio de pagamento não encontrado nesta empresa.');
+  if (meio.situacao !== 'ATIVA') throw conflito('O meio de pagamento está inativo.');
+  const parcelas = Number(dados.parcelas || meio.parcelas || 1); if (parcelas !== Number(meio.parcelas)) throw validacao('A quantidade de parcelas não corresponde ao meio selecionado.');
+  const base = String(meio.percentual_base); const adicional = String(meio.percentual_adicional); const total = (percentualEscala(base) + percentualEscala(adicional)).toString();
+  const calculada = taxaCentavos(dados.valorCentavos, total.slice(0, -4) + '.' + total.slice(-4));
+  const aplicada = dados.taxaAplicadaCentavos === undefined ? calculada : BigInt(dados.taxaAplicadaCentavos);
+  if (aplicada < 0n || aplicada > dados.valorCentavos) throw validacao('A taxa deve estar entre zero e o valor bruto recebido.');
+  if (aplicada !== calculada && !String(dados.taxaAjusteMotivo || '').trim()) throw validacao('Informe o motivo do ajuste manual da taxa.');
+  return { ...meio, base, adicional, total: total.slice(0, -4) + '.' + total.slice(-4), calculada, aplicada, motivo: String(dados.taxaAjusteMotivo || '').trim() || null };
 }
 
 export function verificarVersao(ordem, versao) {
