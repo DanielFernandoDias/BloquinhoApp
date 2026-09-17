@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { db } from '../lib/remote-store.js';
 import Modal from '../components/Modal.jsx';
+import ClienteFields, { clienteVazio } from '../components/ClienteFields.jsx';
 
 export default function Clientes() {
   const [clientes, setClientes] = useState(db.listClientes()); const [ordens, setOrdens] = useState(db.listOrdens());
@@ -13,7 +14,7 @@ export default function Clientes() {
 }
 
 function ClienteForm({ cliente, onClose, onSaved }) {
-  const [dados, setDados] = useState({ nome: cliente?.nome || '', telefone: cliente?.telefone || '', endereco: cliente?.endereco || '' }); const [erro, setErro] = useState('');
-  async function salvar(e) { e.preventDefault(); if (!dados.nome.trim()) { setErro('Informe o nome do cliente.'); return; } try { if (cliente) await db.atualizarCliente(cliente.id, dados); else await db.criarCliente(dados); onSaved(); } catch (err) { setErro(err.message); } }
-  return <Modal title={cliente ? 'Editar cliente' : 'Novo cliente'} onClose={onClose}><form onSubmit={salvar}><div className="field"><label>Nome</label><input autoFocus required value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} /></div><div className="field"><label>Telefone / WhatsApp</label><input value={dados.telefone} onChange={(e) => setDados({ ...dados, telefone: e.target.value })} /></div><div className="field"><label>Endereço</label><input value={dados.endereco} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} /></div>{erro && <p className="form-error" role="alert">{erro}</p>}<button className="btn btn-primary btn-block" type="submit">Salvar cliente</button></form></Modal>;
+  const [dados, setDados] = useState({ ...clienteVazio, ...cliente }); const [erro, setErro] = useState('');
+  async function salvar(e) { e.preventDefault(); if (!dados.nome.trim()) { setErro('Informe o nome do cliente.'); return; } if(!dados.cidade.trim()||!dados.uf.trim()){setErro('Complete cidade e UF para salvar o cadastro.');return;} try { if (cliente) await db.atualizarCliente(cliente.id, dados); else await db.criarCliente(dados); onSaved(); } catch (err) { setErro(err.message); } }
+  return <Modal title={cliente ? 'Editar cliente' : 'Novo cliente'} onClose={onClose}><form onSubmit={salvar}><ClienteFields dados={dados} onChange={setDados} autoFocus />{erro && <p className="form-error" role="alert">{erro}</p>}<button className="btn btn-primary btn-block" type="submit">Salvar cliente</button></form></Modal>;
 }

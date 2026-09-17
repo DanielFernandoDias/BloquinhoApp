@@ -10,10 +10,14 @@ import { criarMiddlewaresAuth } from './middleware/auth.js';
 import { criarRotasAdmin } from './routes/admin.js';
 import { criarRotasAuth } from './routes/auth.js';
 import { criarRotasImportacao } from './routes/importacao.js';
+import { criarRotasCompras } from './routes/compras.js';
 import { criarRotasOperacionais } from './routes/operacional.js';
+import { criarRotasVendas } from './routes/vendas.js';
+import { criarRotasConciliacao } from './routes/conciliacao.js';
+import { criarRotasMercadoPago } from './routes/mercado-pago.js';
 import { criarServicoEmail } from './services/mail.js';
 
-export function criarAplicacao({ config, pool }) {
+export function criarAplicacao({ config, pool, mercadoPagoFetch }) {
   const app = express();
   const PgStore = connectPgSimple(session);
   const csrf = csrfSync();
@@ -64,6 +68,10 @@ export function criarAplicacao({ config, pool }) {
   app.use('/api', csrf.csrfSynchronisedProtection);
   app.use('/api/admin', criarRotasAdmin({ pool, config, email, auth }));
   app.use('/api', criarRotasImportacao({ pool, auth }));
+  app.use('/api', criarRotasCompras({ pool, auth }));
+  app.use('/api', criarRotasVendas({ pool, auth }));
+  app.use('/api', criarRotasConciliacao({ pool, auth }));
+  app.use('/api', criarRotasMercadoPago({ pool, config, auth, fetchImpl: mercadoPagoFetch }));
   app.use('/api', criarRotasOperacionais({ pool, auth }));
 
   if (config.ambiente === 'production') {

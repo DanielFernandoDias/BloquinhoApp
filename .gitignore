@@ -9,3 +9,5 @@ dev-dist/
 .DS_Store
 .local/
 server/.local/
+.visual-check/
+.recovery/
