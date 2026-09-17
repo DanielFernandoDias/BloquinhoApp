@@ -7,7 +7,7 @@ import DashboardHome from '../components/DashboardHome.jsx';
 const FORMAS_PAGAMENTO = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Transferência', 'Boleto', 'Outro'];
 function hojeSaoPaulo() { return agoraInputSaoPaulo().slice(0, 10); }
 function inicioMes() { return `${hojeSaoPaulo().slice(0, 7)}-01`; }
-function formatarPeriodo(inicio, fim) { const fmt = (valor) => valor.split('-').reverse().slice(0, 2).join('/'); return `${fmt(inicio)}–${fmt(fim)}`; }
+function formatarPeriodo(inicio, fim) { const fmt = (valor) => valor.split('-').reverse().slice(0, 2).join('/'); return inicio === fim ? fmt(inicio) : `${fmt(inicio)} - ${fmt(fim)}`; }
 
 export default function Dashboard() {
   const [inicio, setInicio] = useState(hojeSaoPaulo());
@@ -41,7 +41,7 @@ export default function Dashboard() {
   }, [inicioAplicado, fimAplicado]);
 
   const movimentos = useMemo(() => resumo ? [...resumo.recebimentos.map((r) => ({ ...r, tipo: 'ENTRADA', descricao: `${r.ordem?.numero || 'OS'} · ${r.cliente?.nome || 'Cliente'}` })), ...resumo.despesas.map((d) => ({ ...d, tipo: 'SAIDA' }))].sort((a, b) => new Date(b.dataHora) - new Date(a.dataHora)) : [], [resumo]);
-  function aplicarFiltros(event) { event?.preventDefault(); if (!inicio || !fim || inicio > fim) { setErro('A data inicial deve ser anterior ou igual à data final.'); return; } setErro(''); setInicioAplicado(inicio); setFimAplicado(fim); setFiltrosAbertos(false); }
+  function aplicarFiltros(event) { event?.preventDefault(); if (!inicio || !fim || inicio > fim) { setErro('A data inicial deve ser anterior ou igual à data final.'); return; } setErro(''); setPeriodoAtivo('PERSONALIZADO'); setInicioAplicado(inicio); setFimAplicado(fim); setFiltrosAbertos(false); }
   function limparFiltros() { const novoInicio = inicioMes(); const novoFim = hojeSaoPaulo(); setInicio(novoInicio); setFim(novoFim); setInicioAplicado(novoInicio); setFimAplicado(novoFim); setErro(''); setFiltrosAbertos(false); }
   function usarPeriodo(novoInicio, novoFim) { setInicio(novoInicio); setFim(novoFim); setInicioAplicado(novoInicio); setFimAplicado(novoFim); setFiltrosAbertos(false); }
   function usarHoje() { const hoje = hojeSaoPaulo(); setPeriodoAtivo('HOJE'); usarPeriodo(hoje, hoje); }
@@ -51,7 +51,7 @@ export default function Dashboard() {
   async function excluirDespesa(despesa) { if (!window.confirm(`Excluir a despesa “${despesa.descricao}” de ${formatMoeda(despesa.valor)}?`)) return; try { await db.excluirDespesa(despesa.id); } catch (err) { window.alert(err.message); } }
 
   if (resumo) return <>
-    <DashboardHome resumo={resumo} erro={erro} movimentos={movimentos} extratoConciliado={extratoConciliado} aba={aba} setAba={setAba} periodoAtivo={periodoAtivo} periodoLabel={{ HOJE: 'Hoje', SEMANA: 'Esta semana', MES: 'Este mês', MES_PASSADO: 'Mês passado' }[periodoAtivo] || 'Período selecionado'} atualizando={carregando} onExpense={() => window.location.assign('/compras')} onEditExpense={() => window.location.assign('/compras')} onDeleteExpense={() => window.location.assign('/compras')} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} onToday={usarHoje} onWeek={usarSemana} onMonth={usarMes} onPreviousMonth={usarMesPassado} />
+    <DashboardHome resumo={resumo} erro={erro} movimentos={movimentos} extratoConciliado={extratoConciliado} aba={aba} setAba={setAba} periodoAtivo={periodoAtivo} periodoLabel={periodoAtivo === 'PERSONALIZADO' ? formatarPeriodo(inicioAplicado, fimAplicado) : ({ HOJE: 'Hoje', SEMANA: 'Esta semana', MES: 'Este mês', MES_PASSADO: 'Mês passado' }[periodoAtivo] || formatarPeriodo(inicioAplicado, fimAplicado))} atualizando={carregando} onExpense={() => window.location.assign('/compras')} onEditExpense={() => window.location.assign('/compras')} onDeleteExpense={() => window.location.assign('/compras')} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} onToday={usarHoje} onWeek={usarSemana} onMonth={usarMes} onPreviousMonth={usarMesPassado} />
     {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} categorias={categorias} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
   </>;
   if (erro) return <main className="content"><p className="form-error" role="alert">{erro}</p></main>;

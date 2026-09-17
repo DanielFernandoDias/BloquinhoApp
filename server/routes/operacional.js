@@ -319,8 +319,29 @@ export function criarRotasOperacionais({ pool, auth }) {
           COALESCE((SELECT sum(round((i.valor_unitario_centavos-i.custo_unitario_centavos)*i.quantidade)) FROM itens_ordem i JOIN ordens_servico o ON o.empresa_id=i.empresa_id AND o.id=i.ordem_id WHERE o.empresa_id=$1 AND o.data_conclusao IS NOT NULL AND (NULLIF($2,'') IS NULL OR (o.data_conclusao AT TIME ZONE 'America/Sao_Paulo')::date >= NULLIF($2,'')::date) AND (NULLIF($3,'') IS NULL OR (o.data_conclusao AT TIME ZONE 'America/Sao_Paulo')::date <= NULLIF($3,'')::date)),0)::bigint::text AS margem
       `,parametros),
     ]);
+    const categoriasResultado=await pool.query(`
+      SELECT d.categoria, SUM(d.valor_centavos)::text AS valor_centavos
+      FROM despesas d
+      WHERE d.empresa_id=$1
+        AND (NULLIF($2,'') IS NULL OR (d.data_hora AT TIME ZONE 'America/Sao_Paulo')::date >= NULLIF($2,'')::date)
+        AND (NULLIF($3,'') IS NULL OR (d.data_hora AT TIME ZONE 'America/Sao_Paulo')::date <= NULLIF($3,'')::date)
+        AND NOT EXISTS (SELECT 1 FROM pagamentos_compra pc WHERE pc.empresa_id=d.empresa_id AND pc.despesa_id=d.id)
+      GROUP BY d.categoria
+      UNION ALL
+      SELECT cat.nome AS categoria,
+             SUM(ROUND((a.valor_centavos::numeric * i.subtotal_centavos::numeric) / NULLIF(c.total_centavos::numeric,0)))::text AS valor_centavos
+      FROM pagamentos_compra pc
+      JOIN alocacoes_pagamento_compra a ON a.empresa_id=pc.empresa_id AND a.pagamento_id=pc.id
+      JOIN compras c ON c.empresa_id=pc.empresa_id AND c.id=a.compra_id
+      JOIN itens_compra i ON i.empresa_id=c.empresa_id AND i.compra_id=c.id
+      JOIN categorias_despesa cat ON cat.empresa_id=i.empresa_id AND cat.id=i.categoria_despesa_id
+      WHERE pc.empresa_id=$1
+        AND (NULLIF($2,'') IS NULL OR (pc.data_hora AT TIME ZONE 'America/Sao_Paulo')::date >= NULLIF($2,'')::date)
+        AND (NULLIF($3,'') IS NULL OR (pc.data_hora AT TIME ZONE 'America/Sao_Paulo')::date <= NULLIF($3,'')::date)
+      GROUP BY cat.nome
+    `,parametros);
     const noPeriodo=(iso)=>{if(!iso)return false;const dia=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(iso));return(!p.inicio||dia>=p.inicio)&&(!p.fim||dia<=p.fim);};const concluidas=ordens.filter(o=>o.dataConclusao&&noPeriodo(o.dataConclusao));const t=totaisResultado.rows[0];const recebido=BigInt(t.recebido);const despesas=BigInt(t.despesas);
-    res.json({osAbertas:ordens.filter(o=>!o.dataConclusao&&o.status!=='CANCELADA').length,concluidasNoPeriodo:concluidas.length,valorServicosConcluidos:deCentavos(t.servicos),recebidoNoPeriodo:deCentavos(recebido),despesasNoPeriodo:deCentavos(despesas),saldoMovimentacao:deCentavos(recebido-despesas),totalAReceber:deCentavos(t.receber),margemBrutaPecas:deCentavos(t.margem),pendenciasLegadas:ordens.filter(o=>o.pagamentoLegadoPendenteRevisao).length,recebimentosLegadosPendentes:ordens.filter(o=>o.pagamentoLegadoPendenteRevisao),ordensConcluidas:concluidas,recebimentos:recebimentosResultado.rows.map(linhaRecebimento),despesas:despesasResultado.rows.map(formatarDespesa)});
+    res.json({osAbertas:ordens.filter(o=>!o.dataConclusao&&o.status!=='CANCELADA').length,concluidasNoPeriodo:concluidas.length,valorServicosConcluidos:deCentavos(t.servicos),recebidoNoPeriodo:deCentavos(recebido),despesasNoPeriodo:deCentavos(despesas),saldoMovimentacao:deCentavos(recebido-despesas),totalAReceber:deCentavos(t.receber),margemBrutaPecas:deCentavos(t.margem),pendenciasLegadas:ordens.filter(o=>o.pagamentoLegadoPendenteRevisao).length,recebimentosLegadosPendentes:ordens.filter(o=>o.pagamentoLegadoPendenteRevisao),ordensConcluidas:concluidas,recebimentos:recebimentosResultado.rows.map(linhaRecebimento),despesas:despesasResultado.rows.map(formatarDespesa),despesasPorCategoria:categoriasResultado.rows.map((item)=>({nome:item.categoria||'Outras despesas',valor:deCentavos(BigInt(item.valor_centavos||0))}))});
   }));
 
   router.get('/garantias', rota(async(req,res)=>{const dias=z.coerce.number().int().min(1).max(365).default(30).parse(req.query.dias);const {rows}=await pool.query("SELECT * FROM garantias WHERE empresa_id=$1 AND status='VIGENTE' AND data_vencimento<=now()+make_interval(days=>$2) ORDER BY data_vencimento",[req.empresa.id,dias]);res.json(rows.map(linhaGarantia));}));
