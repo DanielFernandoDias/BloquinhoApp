@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIAS_DESPESA, db } from '../lib/remote-store.js';
+import { db } from '../lib/remote-store.js';
 import { agoraInputSaoPaulo, formatDataHora, formatMoeda, inputSaoPauloParaISO, isoParaInputSaoPaulo, statusPagamentoLabel } from '../lib/format.js';
 import Modal from '../components/Modal.jsx';
 import DashboardHome from '../components/DashboardHome.jsx';
@@ -21,6 +21,8 @@ export default function Dashboard() {
   const [carregando, setCarregando] = useState(true);
   const [modal, setModal] = useState(null);
   const [erro, setErro] = useState('');
+  const [categorias, setCategorias] = useState([]);
+  useEffect(()=>{db.listarCategoriasDespesa().then(setCategorias).catch(()=>setCategorias([]));},[]);
 
   useEffect(() => {
     let ativo = true;
@@ -48,7 +50,7 @@ export default function Dashboard() {
 
   if (resumo) return <>
     <DashboardHome resumo={resumo} erro={erro} movimentos={movimentos} aba={aba} setAba={setAba} periodoAtivo={periodoAtivo} periodoLabel={{ HOJE: 'Hoje', SEMANA: 'Esta semana', MES: 'Este mês', MES_PASSADO: 'Mês passado' }[periodoAtivo] || 'Período selecionado'} atualizando={carregando} onExpense={() => setModal({ despesa: null })} onEditExpense={(despesa) => setModal({ despesa })} onDeleteExpense={excluirDespesa} onFilters={() => setFiltrosAbertos((aberto) => !aberto)} filtersOpen={filtrosAbertos} inicio={inicio} fim={fim} setInicio={setInicio} setFim={setFim} apply={aplicarFiltros} clear={limparFiltros} onToday={usarHoje} onWeek={usarSemana} onMonth={usarMes} onPreviousMonth={usarMesPassado} />
-    {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
+    {modal?.legado ? <RegularizarLegadoModal ordem={modal.legado} onClose={() => setModal(null)} /> : modal && <DespesaModal despesa={modal.despesa} categorias={categorias} ordens={db.listOrdens()} onClose={() => setModal(null)} />}
   </>;
   if (erro) return <main className="content"><p className="form-error" role="alert">{erro}</p></main>;
   return <main className="content"><p className="loading-state" role="status">Carregando gestão…</p></main>;
@@ -87,9 +89,9 @@ function RegularizarLegadoModal({ ordem, onClose }) {
   return <Modal title={`Conferir recebimento de ${ordem.numero}`} onClose={onClose}><p className="modal-copy">O valor de {formatMoeda(ordem.valorRecebidoLegado)} já está considerado como recebido. Esta conferência apenas o transforma em uma entrada datada, sem alterar o total recebido. Se a data real não for conhecida, feche esta tela e mantenha a pendência.</p><div className="form-grid"><div className="field"><label>Data e hora reais</label><input type="datetime-local" required value={dataHora} onChange={(e) => setDataHora(e.target.value)} /></div><div className="field"><label>Forma de pagamento</label><select value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)}>{FORMAS_PAGAMENTO.map((forma) => <option key={forma}>{forma}</option>)}</select></div></div><div className="field"><label>Observação da conferência</label><input value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: conferido no extrato" /></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>Confirmar recebimento antigo</button></Modal>;
 }
 
-function DespesaModal({ despesa, ordens, onClose }) {
+function DespesaModal({ despesa, categorias, ordens, onClose }) {
   const [dados, setDados] = useState({
-    descricao: despesa?.descricao || '', categoria: despesa?.categoria || CATEGORIAS_DESPESA[0], valor: String(despesa?.valor ?? ''),
+    descricao: despesa?.descricao || '', categoriaId: despesa?.categoriaId || categorias.find((c)=>c.nome===despesa?.categoria)?.id || categorias.find((c)=>c.situacao==='ATIVA')?.id || '', valor: String(despesa?.valor ?? ''),
     dataHora: isoParaInputSaoPaulo(despesa?.dataHora) || agoraInputSaoPaulo(), formaPagamento: despesa?.formaPagamento || 'PIX', ordemServicoId: despesa?.ordemServicoId || '', observacao: despesa?.observacao || '',
   });
   const [erro, setErro] = useState('');
@@ -101,5 +103,5 @@ function DespesaModal({ despesa, ordens, onClose }) {
       onClose();
     } catch (err) { setErro(err.message); }
   }
-  return <Modal title={despesa ? 'Corrigir despesa paga' : 'Registrar despesa paga'} onClose={onClose}><p className="modal-copy">Este cadastro representa dinheiro que já saiu do caixa. Usar uma peça na OS não cria esta despesa automaticamente.</p><div className="field"><label>Descrição</label><input value={dados.descricao} onChange={(e) => campo('descricao', e.target.value)} placeholder="Ex.: Compra de tubos de cobre" /></div><div className="field"><label>Categoria</label><select value={dados.categoria} onChange={(e) => campo('categoria', e.target.value)}>{CATEGORIAS_DESPESA.map((categoria) => <option key={categoria}>{categoria}</option>)}</select></div><div className="form-grid"><div className="field"><label>Valor pago (R$)</label><input type="number" min="0.01" step="0.01" value={dados.valor} onChange={(e) => campo('valor', e.target.value)} /></div><div className="field"><label>Data e hora do pagamento</label><input type="datetime-local" value={dados.dataHora} onChange={(e) => campo('dataHora', e.target.value)} /></div><div className="field"><label>Forma de pagamento</label><select value={dados.formaPagamento} onChange={(e) => campo('formaPagamento', e.target.value)}>{FORMAS_PAGAMENTO.map((forma) => <option key={forma}>{forma}</option>)}</select></div><div className="field"><label>Vincular a uma OS (opcional)</label><select value={dados.ordemServicoId} onChange={(e) => campo('ordemServicoId', e.target.value)}><option value="">Sem vínculo</option>{ordens.map((o) => <option key={o.id} value={o.id}>{o.numero} · {o.cliente?.nome}</option>)}</select></div></div><div className="field"><label>Observação opcional</label><textarea rows="3" value={dados.observacao} onChange={(e) => campo('observacao', e.target.value)} /></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>{despesa ? 'Salvar correção' : 'Registrar despesa paga'}</button></Modal>;
+  return <Modal title={despesa ? 'Corrigir despesa paga' : 'Registrar despesa paga'} onClose={onClose}><p className="modal-copy">Este cadastro representa dinheiro que já saiu do caixa.</p><div className="field"><label>Descrição</label><input value={dados.descricao} onChange={(e) => campo('descricao', e.target.value)} /></div><div className="field"><label>Categoria</label><select value={dados.categoriaId} onChange={(e) => campo('categoriaId', e.target.value)} required><option value="">Selecione</option>{categorias.filter(c=>c.situacao==='ATIVA'||c.id===dados.categoriaId).map(c=><option key={c.id} value={c.id}>{c.nome}{c.situacao==='INATIVA'?' (inativa)':''}</option>)}</select></div><div className="form-grid"><div className="field"><label>Valor pago (R$)</label><input type="number" min="0.01" step="0.01" value={dados.valor} onChange={(e) => campo('valor', e.target.value)} /></div><div className="field"><label>Data e hora do pagamento</label><input type="datetime-local" value={dados.dataHora} onChange={(e) => campo('dataHora', e.target.value)} /></div></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>{despesa ? 'Salvar correção' : 'Registrar despesa paga'}</button></Modal>;
 }

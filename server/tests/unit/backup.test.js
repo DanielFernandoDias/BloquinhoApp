@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { validarENormalizarBackup } from '../../importacao/backup.js';
 
 function backup(){return{formato:'bloquinho-backup',versao:4,exportadoEm:'2026-08-31T12:00:00.000Z',prestador:{nome:'Frio Certo'},dados:{versao:4,proximoNumeroOS:2,clientes:[{id:'c1',nome:'Cliente',telefone:'',endereco:''}],pecas:[{id:'p1',nome:'Tubo',codigo:'',unidade:'METRO',custo:0,precoVenda:15.55}],ordens:[{id:'o1',numero:'OS-0001',clienteId:'c1',descricao:'Instalação',valorServico:300,valor:346.65,valorRecebidoLegado:0,pagamentoLegadoPendenteRevisao:false,status:'CONCLUIDA',dataAbertura:'2026-08-30T12:00:00.000Z',dataConclusao:'2026-08-31T12:00:00.000Z',itens:[{id:'i1',pecaId:'p1',nome:'Tubo A',codigo:'',unidade:'METRO',quantidade:1.5,custoUnitario:0,valorUnitario:15.55,subtotal:23.32},{id:'i2',pecaId:'p1',nome:'Tubo B',codigo:'',unidade:'METRO',quantidade:1.5,custoUnitario:0,valorUnitario:15.55,subtotal:23.33}]}],recebimentos:[{id:'r1',ordemServicoId:'o1',valor:346.65,dataHora:'2026-08-31T12:00:00.000Z',formaPagamento:'PIX'}],despesas:[],garantias:[]}};}
@@ -11,3 +12,5 @@ test('backup atual exige individualmente todos os campos financeiros e aceita ze
 test('backup inválido não executa qualquer escrita e recebimento sem data não é inventado',()=>{const b=backup();delete b.dados.recebimentos[0].dataHora;assert.throws(()=>validarENormalizarBackup(b),/data do recebimento/);});
 
 test('migração antiga é explícita e rejeita mão de obra impossível de inferir',()=>{const b=backup();b.versao=3;b.dados.versao=3;delete b.dados.ordens[0].valorServico;assert.throws(()=>validarENormalizarBackup(b),/mão de obra/);});
+
+test('arquivo fixture v9 sem colecoes de vendas continua compativel como servico',()=>{const b=JSON.parse(readFileSync(new URL('../fixtures/backup-v9.json',import.meta.url),'utf8'));const r=validarENormalizarBackup(b);assert.equal(r.normalizado.versaoOrigem,9);assert.equal(r.normalizado.ordens[0].tipoAtendimento,'SERVICO');assert.deepEqual(r.normalizado.itensVenda,[]);assert.deepEqual(r.normalizado.preparacoesUnidadeEquipamento,[]);});

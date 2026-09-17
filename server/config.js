@@ -41,6 +41,9 @@ const schema = z.object({
   EMAIL_PROVIDER: z.enum(['local', 'smtp', 'resend']).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   RESEND_API_URL: z.string().url().default('https://api.resend.com/emails'),
+  MERCADO_PAGO_CLIENT_ID: z.string().optional(),
+  MERCADO_PAGO_CLIENT_SECRET: z.string().optional(),
+  MERCADO_PAGO_REDIRECT_URI: z.string().url().optional(),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
   SMTP_SECURE: booleano,
@@ -92,5 +95,6 @@ export function carregarConfig(ambiente = process.env) {
       user: config.SMTP_USER || '', password: config.SMTP_PASSWORD || '', from: config.SMTP_FROM,
     },
     email: { provider: provedorEmail, resendApiKey: config.RESEND_API_KEY || '', resendApiUrl: config.RESEND_API_URL },
+    mercadoPago: { clientId: config.MERCADO_PAGO_CLIENT_ID || '', clientSecret: config.MERCADO_PAGO_CLIENT_SECRET || '', redirectUri: config.MERCADO_PAGO_REDIRECT_URI || '' },
   };
 }

@@ -1,0 +1,16 @@
+{
+  "formato": "bloquinho-backup",
+  "versao": 9,
+  "exportadoEm": "2026-09-15T12:00:00.000Z",
+  "dados": {
+    "versao": 9,
+    "proximoNumeroOS": 2,
+    "clientes": [{"id":"cliente-v9","nome":"Cliente v9","telefone":"","endereco":""}],
+    "pecas": [{"id":"peca-v9","nome":"Peca v9","codigo":"","unidade":"UNIDADE","custo":10,"precoVenda":20,"tipoProduto":"PECA","situacao":"ATIVA"}],
+    "ordens": [{"id":"ordem-v9","numero":"OS-0001","clienteId":"cliente-v9","descricao":"Servico de fixture v9","equipamento":"","marca":"","modelo":"","numeroSerie":"","capacidade":"","defeitoRelatado":"","diagnostico":"","servicoExecutado":"","observacao":"","observacoesMateriais":"","endereco":"","valorServico":100,"valor":120,"valorRecebidoLegado":0,"pagamentoLegadoPendenteRevisao":false,"servicoGratuito":false,"status":"CONCLUIDA","statusAntesCancelamento":null,"dataAbertura":"2026-09-14T12:00:00.000Z","dataAgendada":null,"dataConclusao":"2026-09-15T12:00:00.000Z","dataCancelamento":null,"motivoCancelamento":"","itens":[{"id":"item-v9","pecaId":"peca-v9","nome":"Peca v9","codigo":"","unidade":"UNIDADE","quantidade":1,"custoUnitario":10,"custoEstoque":10,"valorUnitario":20,"subtotal":20}]}],
+    "recebimentos": [], "despesas": [], "garantias": [],
+    "categoriasDespesa": [], "fornecedores": [], "tiposEquipamento": [], "marcas": [], "modelosEquipamento": [], "compatibilidadesPecaModelo": [],
+    "compras": [], "itensCompra": [], "movimentacoesEstoque": [], "unidadesEquipamento": [], "pagamentosCompra": [], "alocacoesPagamentoCompra": [],
+    "reservasEstoque": [], "devolucoesEstoque": [], "regularizacoesEstoque": [], "complementacoesCustoEstoque": [], "controleEstoqueAtivo": false
+  }
+}

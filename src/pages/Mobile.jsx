@@ -7,6 +7,8 @@ import {
 import { gerarDocumentoGarantia } from '../lib/document.js';
 import { abrirWhatsApp, baixarArquivo, montarMensagem, telefoneParaWhatsApp } from '../lib/whatsapp.js';
 import Modal from '../components/Modal.jsx';
+import ClienteFields, { clienteVazio, enderecoCliente } from '../components/ClienteFields.jsx';
+import VendasOperacionais from '../components/VendasOperacionais.jsx';
 
 const FORMAS_PAGAMENTO = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Transferência', 'Outro'];
 
@@ -19,12 +21,19 @@ export default function Mobile() {
   const [ordens, setOrdens] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [pecas, setPecas] = useState([]);
+  const [estoque, setEstoque] = useState([]);
+  const [equipamentos, setEquipamentos] = useState([]);
+  const [pendenciasReserva, setPendenciasReserva] = useState([]);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('ATIVOS');
   const [modal, setModal] = useState(null);
+  const [novaVendaChave, setNovaVendaChave] = useState(0);
+  const [sucesso, setSucesso] = useState('');
 
   function recarregar() {
     setOrdens(db.listOrdens()); setClientes(db.listClientes()); setPecas(db.listPecas());
+    db.consultarEstoque().then((resultado) => { setEstoque(resultado.produtos || []); setEquipamentos(resultado.equipamentos || []); }).catch(() => { setEstoque([]); setEquipamentos([]); });
+    db.listarPendenciasReserva().then(setPendenciasReserva).catch(() => setPendenciasReserva([]));
   }
 
   useEffect(() => {
@@ -46,6 +55,10 @@ export default function Mobile() {
 
   async function atualizarStatus(id, status) {
     try { await db.atualizarStatusOrdem(id, status); } catch (erro) { window.alert(erro.message); }
+  }
+  async function aplicarPecas(ordem) {
+    if (!window.confirm(`Aplicar as peças reservadas em ${ordem.numero}? Isso baixa o estoque e não altera o valor cobrado.`)) return;
+    try { await db.aplicarPecas(ordem.id); recarregar(); } catch (erro) { window.alert(erro.message); }
   }
 
   async function excluirAtendimento(ordem) {
@@ -71,6 +84,8 @@ export default function Mobile() {
           ['CONCLUIDA', 'Concluídos'], ['AGUARDANDO_PAGAMENTO', 'Aguardando pagamento'], ['CANCELADA', 'Cancelados'],
         ].map(([valor, rotulo]) => <button key={valor} className={filtro === valor ? 'active' : ''} onClick={() => setFiltro(valor)}>{rotulo}</button>)}
       </div>
+      {sucesso && <p className="form-success" role="status">{sucesso}</p>}
+      {pendenciasReserva.length > 0 && <section className="card reservation-pending-list"><h2>Reservas pendentes de OS abertas</h2><p>Estas peças foram registradas antes do controle ou ficaram com reserva incompleta. Reservar peças não regulariza saldo inicial e não baixa estoque.</p>{pendenciasReserva.map((pendencia) => <article key={pendencia.id}><div><strong>{pendencia.numero}</strong><span>{pendencia.descricao}</span><ul>{pendencia.itens.map((item) => <li key={item.id}>{item.nome}: solicitado {item.quantidadeSolicitada} · reservado {item.quantidadeReservada}</li>)}</ul></div><button className="btn btn-secondary" onClick={() => setModal({ revisarReserva: pendencia })}>Revisar e reservar</button></article>)}</section>}
 
       {ordensFiltradas.map((o) => (
         <article className="card order-card" key={o.id}>
@@ -78,6 +93,7 @@ export default function Mobile() {
             <div>
               <span className="order-number">{o.numero}</span>
               <p className="order-customer">{o.cliente?.nome || 'Cliente não encontrado'}</p>
+              <p className="order-meta">Prestação de serviço</p>
               <p className="order-description">{o.descricao}</p>
               <p className="order-meta">Aberta em {formatData(o.dataAbertura)} · {formatMoeda(o.valor)}</p>
               {o.dataAgendada && <p className="scheduled-date">Visita: {formatDataHora(o.dataAgendada)}</p>}
@@ -94,6 +110,17 @@ export default function Mobile() {
             </div>
           )}
 
+          {o.itens?.some((item) => item.estoque) && <section className="order-stock-items" aria-label={`Estoque de ${o.numero}`}>
+            <h3>Estoque das peças</h3><p className="form-help">Ao concluir a OS, somente as reservas restantes são aplicadas. Peças já aplicadas não sofrem nova baixa.</p>
+            {o.itens.filter((item) => item.estoque).map((item) => {
+              const controle = item.estoque;
+              return <div className="order-stock-item" key={item.id}>
+                <div><strong>{item.nome}</strong><span>Solicitada: {controle.quantidadeSolicitada} · Reservada: {controle.quantidadeReservada} · Aplicada: {controle.quantidadeAplicada}</span><span>Devolvida: {controle.quantidadeDevolvida} · Pendente de aplicação: {controle.quantidadePendenteAplicacao} · Disponível para devolução: {controle.quantidadeDevolvivel}</span><span>{controle.custoHistorico !== null ? `Custo histórico: ${formatMoeda(controle.custoHistorico)}` : controle.custoEstimado !== null ? `Custo estimado: ${formatMoeda(controle.custoEstimado)}` : 'Custo pendente'}</span>{controle.quantidadeDevolvida > 0 && <span>Devoluções retornaram {controle.quantidadeDevolvida} ao saldo; o consumo histórico foi preservado.</span>}{controle.situacao === 'SEM_RESERVA' && <span className="status-warning">Sem reserva: revise esta OS antes de aplicar peças.</span>}</div>
+                {controle.quantidadeDevolvivel > 0 && o.status !== 'CANCELADA' && <button className="btn btn-secondary" onClick={() => setModal({ devolver: { ordem: o, item } })}>Devolver ao estoque</button>}
+              </div>;
+            })}
+          </section>}
+
           <div className="appointment-actions">
             <button className="action-link" disabled={!telefoneParaWhatsApp(o.cliente?.telefone)} onClick={() => abrirContato(o)}>WhatsApp</button>
             <button className="action-link" disabled={!o.cliente?.telefone} onClick={() => ligar(o.cliente?.telefone)}>Ligar</button>
@@ -103,6 +130,7 @@ export default function Mobile() {
           {!o.dataConclusao && o.status !== 'CANCELADA' && (
             <>
               <button className="btn btn-block" onClick={() => setModal({ editar: o })}>Editar dados e valores</button>
+              {o.itens?.some((item) => item.pecaId) && <button className="btn btn-block" onClick={() => aplicarPecas(o)}>Aplicar peças reservadas</button>}
               {['NOVO', 'AGENDADO'].includes(o.status) && <button className="btn btn-primary btn-block" onClick={() => atualizarStatus(o.id, 'EM_ANDAMENTO')}>Iniciar atendimento</button>}
               {o.status === 'EM_ANDAMENTO' && <div className="card-split-actions"><button className="btn" onClick={() => atualizarStatus(o.id, 'AGUARDANDO_PECA')}>Aguardar peça</button><button className="btn btn-primary" onClick={() => setModal({ concluir: o })}>Concluir</button></div>}
               {o.status === 'AGUARDANDO_PECA' && <button className="btn btn-primary btn-block" onClick={() => atualizarStatus(o.id, 'EM_ANDAMENTO')}>Retomar atendimento</button>}
@@ -124,15 +152,68 @@ export default function Mobile() {
       ))}
       {ordensFiltradas.length === 0 && <p className="empty-state">Nenhuma ordem encontrada neste filtro.</p>}
 
-      <button className="btn btn-primary btn-block fab" onClick={() => setModal('nova-os')}>+ Registrar atendimento</button>
+      <VendasOperacionais clientes={clientes} pecas={pecas} estoque={estoque} equipamentos={equipamentos} onAtualizar={recarregar} abrirNovaChave={novaVendaChave} />
 
-      {modal === 'nova-os' && <OrdemModal clientes={clientes} pecas={pecas} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
-      {modal?.editar && <OrdemModal ordem={modal.editar} clientes={clientes} pecas={pecas} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
+      <button className="btn btn-primary btn-block fab" onClick={() => setModal({ escolherAtendimento: true })}>+ Registrar atendimento</button>
+
+      {modal?.escolherAtendimento && <EscolherAtendimentoModal onClose={() => setModal(null)} onEscolher={(tipo) => { if (tipo === 'VENDA') { setModal(null); setNovaVendaChave((chave) => chave + 1); } else setModal('nova-os'); }} />}
+      {modal === 'nova-os' && <OrdemModal clientes={clientes} pecas={pecas} estoque={estoque} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
+      {modal?.editar && <OrdemModal ordem={modal.editar} clientes={clientes} pecas={pecas} estoque={estoque} onClose={() => setModal(null)} onSalvo={() => setModal(null)} />}
       {modal?.concluir && <ConcluirOSModal ordem={db.getOrdem(modal.concluir.id)} onClose={() => setModal(null)} />}
       {modal?.receber && <RecebimentoModal ordem={db.getOrdem(modal.receber.id)} onClose={() => setModal(null)} />}
       {modal?.posConclusao && <PosConclusaoModal ordem={db.getOrdem(modal.posConclusao.id)} onClose={() => setModal(null)} />}
+      {modal?.devolver && <DevolucaoPecaModal ordem={modal.devolver.ordem} item={modal.devolver.item} onClose={() => setModal(null)} onConcluida={() => { setModal(null); setSucesso('Peça devolvida ao estoque.'); recarregar(); }} />}
+      {modal?.revisarReserva && <RevisarReservaModal pendencia={modal.revisarReserva} onClose={() => setModal(null)} onConcluida={() => { setModal(null); setSucesso('Reservas revisadas para a OS.'); recarregar(); }} />}
     </div>
   );
+}
+
+function EscolherAtendimentoModal({ onClose, onEscolher }) {
+  return <Modal title="Novo atendimento" onClose={onClose}>
+    <p className="modal-copy">Escolha o fluxo antes de começar. A prestação de serviço continua usando a OS; a venda reserva estoque próprio.</p>
+    <div className="attendance-type-actions">
+      <button className="btn btn-secondary btn-block" type="button" onClick={() => onEscolher('SERVICO')}><strong>Prestação de serviço</strong><span>Criar uma ordem de serviço para atendimento ao cliente.</span></button>
+      <button className="btn btn-primary btn-block" type="button" onClick={() => onEscolher('VENDA')}><strong>Venda</strong><span>Vender peças ou uma unidade própria de revenda.</span></button>
+    </div>
+  </Modal>;
+}
+
+function RevisarReservaModal({ pendencia, onClose, onConcluida }) {
+  const [confirmado, setConfirmado] = useState(false); const [salvando, setSalvando] = useState(false); const [erro, setErro] = useState('');
+  async function confirmar() { try { setSalvando(true); setErro(''); await db.revisarReservasOrdem(pendencia.id); onConcluida(); } catch (err) { setErro(err.message); } finally { setSalvando(false); } }
+  return <Modal title={`Revisar reservas — ${pendencia.numero}`} onClose={onClose}>
+    <p className="modal-copy">Confirme a reserva das peças abaixo. O servidor valida o saldo disponível; falta de estoque não cria entradas fictícias.</p>
+    <ul className="reservation-review-items">{pendencia.itens.map((item) => <li key={item.id}><strong>{item.nome}</strong><span>Solicitado: {item.quantidadeSolicitada} · Já reservado: {item.quantidadeReservada}</span></li>)}</ul>
+    <label className="check-row"><input type="checkbox" checked={confirmado} onChange={(event) => setConfirmado(event.target.checked)} /> Confirmo que quero reservar as quantidades pendentes desta OS.</label>
+    {erro && <p className="form-error" role="alert">{erro}</p>}
+    <button className="btn btn-primary btn-block" disabled={!confirmado || salvando} onClick={confirmar}>{salvando ? 'Reservando…' : 'Confirmar reservas'}</button>
+  </Modal>;
+}
+
+function DevolucaoPecaModal({ ordem, item, onClose, onConcluida }) {
+  const limite = item.estoque?.quantidadeDevolvivel || 0;
+  const [quantidade, setQuantidade] = useState(String(limite));
+  const [motivo, setMotivo] = useState('');
+  const [apta, setApta] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  async function confirmar() {
+    try {
+      setSalvando(true); setErro('');
+      await db.devolverPeca({ reservaId: item.estoque.reservaId, quantidade, motivo, aptaParaReutilizacao: apta, chaveIdempotencia: crypto.randomUUID() });
+      onConcluida();
+    } catch (err) { setErro(err.message); } finally { setSalvando(false); }
+  }
+  return <Modal title={`Devolver peça — ${ordem.numero}`} onClose={onClose}>
+    <p className="modal-copy"><strong>{item.nome}</strong></p>
+    <p className="modal-copy">Aplicada: {item.estoque.quantidadeAplicada} · Já devolvida: {item.estoque.quantidadeDevolvida} · Limite disponível: {limite}.</p>
+    <div className="field"><label>Quantidade a devolver</label><input autoFocus type="number" min="0.001" max={limite} step="0.001" value={quantidade} onChange={(event) => setQuantidade(event.target.value)} /></div>
+    <div className="field"><label>Motivo</label><textarea rows="3" value={motivo} onChange={(event) => setMotivo(event.target.value)} placeholder="Ex.: peça não foi utilizada" /></div>
+    <label className="check-row"><input type="checkbox" checked={apta} onChange={(event) => setApta(event.target.checked)} /> Confirmo que esta peça está apta para reutilização.</label>
+    <p className="form-help">Peças danificadas não retornam ao estoque por esta ação. A devolução não altera o valor cobrado, recebimentos ou a situação da OS.</p>
+    {erro && <p className="form-error" role="alert">{erro}</p>}
+    <button className="btn btn-primary btn-block" disabled={salvando || !apta || !motivo.trim() || Number(quantidade) <= 0 || Number(quantidade) > limite} onClick={confirmar}>{salvando ? 'Devolvendo…' : 'Confirmar devolução'}</button>
+  </Modal>;
 }
 
 function abrirContato(ordem) {
@@ -143,13 +224,11 @@ function abrirContato(ordem) {
 function ligar(telefone) { if (telefone) window.location.href = `tel:${telefone.replace(/\D/g, '')}`; }
 function abrirRota(endereco) { if (endereco) window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(endereco)}`, '_blank'); }
 
-function OrdemModal({ ordem = null, clientes, pecas, onClose, onSalvo }) {
+function OrdemModal({ ordem = null, clientes, pecas, estoque, onClose, onSalvo }) {
   const editando = Boolean(ordem);
   const [clienteId, setClienteId] = useState(ordem?.clienteId || clientes[0]?.id || '');
   const [novoCliente, setNovoCliente] = useState(!editando && clientes.length === 0);
-  const [nomeCliente, setNomeCliente] = useState('');
-  const [telefone, setTelefone] = useState('');
-  const [endereco, setEndereco] = useState(ordem?.endereco || '');
+  const [novoClienteDados, setNovoClienteDados] = useState(clienteVazio);
   const [descricao, setDescricao] = useState(ordem?.descricao || '');
   const [valorServico, setValorServico] = useState(String(ordem?.valorServico ?? ''));
   const [itens, setItens] = useState(ordem?.itens || []);
@@ -166,11 +245,10 @@ function OrdemModal({ ordem = null, clientes, pecas, onClose, onSalvo }) {
     try {
       let idCliente = clienteId;
       if (novoCliente) {
-        idCliente = (await db.criarCliente({ nome: nomeCliente, telefone, endereco })).id;
+        idCliente = (await db.criarCliente(novoClienteDados)).id;
         setClienteId(idCliente); setNovoCliente(false);
       }
-      const enderecoAtendimento = endereco || clientes.find((c) => c.id === idCliente)?.endereco || '';
-      const dados = { clienteId: idCliente, descricao, valorServico, itens, endereco: enderecoAtendimento, dataAgendada: inputSaoPauloParaISO(dataAgendada), ...tecnico };
+      const dados = { clienteId: idCliente, descricao, valorServico, itens, dataAgendada: inputSaoPauloParaISO(dataAgendada), ...tecnico };
       if (editando) await db.atualizarOrdem(ordem.id, dados); else await db.criarOrdem(dados);
       onSalvo();
     } catch (err) { setErro(err.message); }
@@ -180,15 +258,16 @@ function OrdemModal({ ordem = null, clientes, pecas, onClose, onSalvo }) {
   const totalAtual = calcularTotalFormulario(valorServico, itens);
   return (
     <Modal title={editando ? `Editar ${ordem.numero}` : 'Registrar atendimento'} onClose={onClose} wide>
-      <div className="field"><label>Cliente</label>{!novoCliente ? <select value={clienteId} onChange={(e) => setClienteId(e.target.value)}>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select> : <input value={nomeCliente} onChange={(e) => setNomeCliente(e.target.value)} placeholder="Nome do cliente" />}
+      {!novoCliente && <div className="field"><label>Cliente</label><select value={clienteId} onChange={(e) => setClienteId(e.target.value)}>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
         {!editando && clientes.length > 0 && <button className="text-button" type="button" onClick={() => setNovoCliente((v) => !v)}>{novoCliente ? 'Usar cliente já cadastrado' : '+ Cadastrar novo cliente'}</button>}
-      </div>
-      {novoCliente && <div className="form-grid"><div className="field"><label>WhatsApp</label><input value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(61) 99999-0000" /></div><div className="field"><label>Endereço</label><input value={endereco} onChange={(e) => setEndereco(e.target.value)} /></div></div>}
-      {!novoCliente && <div className="field"><label>Endereço deste atendimento</label><input value={endereco} onChange={(e) => setEndereco(e.target.value)} placeholder={clientes.find((c) => c.id === clienteId)?.endereco || 'Endereço / bairro'} /></div>}
+      </div>}
+      {novoCliente && !editando && clientes.length > 0 && <button className="text-button" type="button" onClick={() => setNovoCliente(false)}>Usar cliente já cadastrado</button>}
+      {novoCliente && <ClienteFields dados={novoClienteDados} onChange={setNovoClienteDados} />}
+      {!novoCliente && <div className="field"><label>Endereço do cliente</label><p className="form-help">{enderecoCliente(clientes.find((c) => c.id === clienteId)) || 'Cliente sem endereço estruturado. Edite o cadastro do cliente antes de salvar um novo atendimento.'}</p><button type="button" className="text-button" onClick={() => { window.location.assign('/clientes'); }}>Editar cadastro do cliente</button></div>}
       <div className="field"><label>Serviço solicitado</label><input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Ar-condicionado não gela" /></div>
       <div className="form-grid"><div className="field"><label>Agendamento opcional</label><input type="datetime-local" value={dataAgendada} onChange={(e) => setDataAgendada(e.target.value)} /></div><div className="field"><label>Mão de obra (R$)</label><input type="number" min="0" step="0.01" value={valorServico} onChange={(e) => setValorServico(e.target.value)} placeholder="Pode ficar pendente" /></div></div>
 
-      <ItensPecas pecas={catalogo} itens={itens} onChange={setItens} onCatalogo={() => setCatalogo(db.listPecas())} />
+      <ItensPecas pecas={catalogo} estoque={estoque} itens={itens} onChange={setItens} onCatalogo={() => setCatalogo(db.listPecas())} />
       <div className="order-value-summary"><span>Mão de obra</span><strong>{formatMoeda(Number(valorServico || 0))}</strong><span>Peças e materiais</span><strong>{formatMoeda(totalItens)}</strong><span>Total atual</span><strong>{formatMoeda(totalAtual)}</strong></div>
 
       {!mostrarDetalhes && <button className="btn spaced-bottom" onClick={() => setMostrarDetalhes(true)}>+ Detalhes técnicos (opcional)</button>}
@@ -210,7 +289,7 @@ function DetalhesTecnicos({ dados, onChange }) {
   </section>;
 }
 
-function ItensPecas({ pecas, itens, onChange, onCatalogo }) {
+function ItensPecas({ pecas, estoque = [], itens, onChange, onCatalogo }) {
   const [pecaId, setPecaId] = useState('');
   const [quantidade, setQuantidade] = useState('1');
   const [valorUnitario, setValorUnitario] = useState('');
@@ -218,7 +297,8 @@ function ItensPecas({ pecas, itens, onChange, onCatalogo }) {
   const [cadastrando, setCadastrando] = useState(false);
   const [novaPeca, setNovaPeca] = useState({ nome: '', codigo: '', unidade: 'UNIDADE', custo: '', precoVenda: '' });
   const [erro, setErro] = useState('');
-  const peca = pecas.find((item) => item.id === pecaId);
+  const pecasParaNovaInclusao = pecas.filter((item) => item.tipoProduto === 'PECA' && item.situacao !== 'INATIVA');
+  const peca = pecasParaNovaInclusao.find((item) => item.id === pecaId);
 
   function selecionar(id) { const selecionada = pecas.find((item) => item.id === id); setPecaId(id); setValorUnitario(selecionada ? String(selecionada.precoVenda) : ''); setAtualizarPadrao(false); }
   async function adicionar() {
@@ -238,7 +318,7 @@ function ItensPecas({ pecas, itens, onChange, onCatalogo }) {
 
   return <section className="parts-editor"><div className="parts-heading"><p className="parts-title">Peças e materiais <span>opcional</span></p><button type="button" className="action-link" onClick={() => setCadastrando((v) => !v)}>+ Cadastrar peça</button></div>
     {cadastrando && <div className="inline-create"><div className="form-grid"><div className="field"><label>Nome</label><input value={novaPeca.nome} onChange={(e) => setNovaPeca({ ...novaPeca, nome: e.target.value })} /></div><div className="field"><label>Código / referência</label><input value={novaPeca.codigo} onChange={(e) => setNovaPeca({ ...novaPeca, codigo: e.target.value })} /></div><div className="field"><label>Unidade</label><select value={novaPeca.unidade} onChange={(e) => setNovaPeca({ ...novaPeca, unidade: e.target.value })}><UnidadesOptions /></select></div><div className="field"><label>Custo (R$)</label><input type="number" min="0" step="0.01" value={novaPeca.custo} onChange={(e) => setNovaPeca({ ...novaPeca, custo: e.target.value })} /></div><div className="field"><label>Venda padrão (R$)</label><input type="number" min="0" step="0.01" value={novaPeca.precoVenda} onChange={(e) => setNovaPeca({ ...novaPeca, precoVenda: e.target.value })} /></div></div><button className="btn btn-block" type="button" onClick={cadastrarPeca}>Salvar no catálogo</button><p className="parts-empty">A peça permanece no catálogo mesmo se esta OS for cancelada.</p></div>}
-    <div className="field"><label>Peça cadastrada</label><select value={pecaId} onChange={(e) => selecionar(e.target.value)}><option value="">Selecionar peça</option>{pecas.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>
+    <div className="field"><label>Peça cadastrada</label><select value={pecaId} onChange={(e) => selecionar(e.target.value)}><option value="">Selecionar peça</option>{pecasParaNovaInclusao.map((item) => { const saldo=estoque.find((x) => x.produtoId === item.id); return <option key={item.id} value={item.id}>{item.nome}{saldo ? ` · disponível ${saldo.disponivel}` : ' · sem saldo registrado'}</option>; })}</select></div>
     {peca && <><div className="parts-grid"><div className="field"><label>Quantidade ({unidadeLabel(peca.unidade)})</label><input type="number" min="0.001" step="0.001" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} /></div><div className="field"><label>Preço praticado (R$)</label><input type="number" min="0" step="0.01" value={valorUnitario} onChange={(e) => setValorUnitario(e.target.value)} /></div></div>{Number(valorUnitario || 0) !== Number(peca.precoVenda) && <label className="update-default"><input type="checkbox" checked={atualizarPadrao} onChange={(e) => setAtualizarPadrao(e.target.checked)} /> Atualizar também o preço padrão do catálogo</label>}<button className="btn btn-block" type="button" onClick={adicionar}>+ Adicionar à OS</button></>}
     {itens.length > 0 && <div className="parts-list">{itens.map((item) => <div key={item.id} className="part-edit-row"><div><strong>{item.nome}</strong><small>{unidadeLabel(item.unidade)} · custo registrado {formatMoeda(item.custoUnitario)}</small></div><label>Qtd.<input type="number" min="0.001" step="0.001" value={item.quantidade} onChange={(e) => alterarItem(item.id, 'quantidade', e.target.value)} /></label><label>Preço<input type="number" min="0" step="0.01" value={item.valorUnitario} onChange={(e) => alterarItem(item.id, 'valorUnitario', e.target.value)} /></label><button type="button" onClick={() => onChange(itens.filter((atual) => atual.id !== item.id))} aria-label={`Remover ${item.nome}`}>×</button></div>)}</div>}
     {erro && <p className="form-error">{erro}</p>}
@@ -248,10 +328,10 @@ function ItensPecas({ pecas, itens, onChange, onCatalogo }) {
 function UnidadesOptions() { return UNIDADES_PECA.map((unidade) => <option key={unidade} value={unidade}>{unidade === 'UNIDADE' ? 'Unidade' : unidade === 'METRO' ? 'Metro' : 'Quilograma'}</option>); }
 
 function ClienteModal({ cliente, onClose, onSalvo }) {
-  const [dados, setDados] = useState({ nome: cliente?.nome || '', telefone: cliente?.telefone || '', endereco: cliente?.endereco || '' });
+  const [dados, setDados] = useState({ ...clienteVazio, ...cliente });
   const [erro, setErro] = useState('');
-  async function salvar() { try { if (cliente) await db.atualizarCliente(cliente.id, dados); else await db.criarCliente(dados); onSalvo(); } catch (err) { setErro(err.message); } }
-  return <Modal title={cliente ? 'Editar cliente' : 'Novo cliente'} onClose={onClose}><div className="field"><label>Nome</label><input value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} /></div><div className="field"><label>Telefone / WhatsApp</label><input value={dados.telefone} onChange={(e) => setDados({ ...dados, telefone: e.target.value })} placeholder="(61) 99999-0000" /></div><div className="field"><label>Endereço</label><input value={dados.endereco} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} /></div>{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>Salvar cliente</button></Modal>;
+  async function salvar() { if(!dados.cidade.trim()||!dados.uf.trim()){setErro('Complete cidade e UF para salvar o cadastro.');return;} try { if (cliente) await db.atualizarCliente(cliente.id, dados); else await db.criarCliente(dados); onSalvo(); } catch (err) { setErro(err.message); } }
+  return <Modal title={cliente ? 'Editar cliente' : 'Novo cliente'} onClose={onClose}><ClienteFields dados={dados} onChange={setDados} autoFocus />{erro && <p className="form-error">{erro}</p>}<button className="btn btn-primary btn-block" onClick={salvar}>Salvar cliente</button></Modal>;
 }
 
 function PecasModal({ pecas, onClose }) {

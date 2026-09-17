@@ -8,6 +8,9 @@ const dashboardHome = fs.readFileSync('src/components/DashboardHome.jsx', 'utf8'
 const install = fs.readFileSync('src/components/InstallApp.jsx', 'utf8');
 const vite = fs.readFileSync('vite.config.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
+const mobile = fs.readFileSync('src/pages/Mobile.jsx', 'utf8');
+const vendas = fs.readFileSync('src/components/VendasOperacionais.jsx', 'utf8');
+const conciliacao = fs.readFileSync('src/pages/Conciliacao.jsx', 'utf8');
 
 test('navegação móvel tem Menu único, páginas e fechamento acessível', () => {
   assert.match(app, /mobile-menu-trigger/);
@@ -22,6 +25,36 @@ test('navegação móvel tem Menu único, páginas e fechamento acessível', () 
   assert.doesNotMatch(app, /mobile-nav/);
   assert.doesNotMatch(app, /role="menu"|role="menuitem"/);
   assert.match(app, /querySelector\('a'\)\?\.focus/);
+});
+
+test('atendimentos separam o início de venda do fluxo de serviço', () => {
+  assert.match(mobile, /EscolherAtendimentoModal/);
+  assert.match(mobile, /Prestação de serviço/);
+  assert.match(mobile, /VendasOperacionais/);
+  assert.match(vendas, /db\.criarVenda/);
+  assert.match(vendas, /db\.concluirVenda/);
+  assert.match(vendas, /db\.cancelarVenda/);
+  assert.match(vendas, /db\.registrarRecebimento/);
+  assert.match(vendas, /estoque reservado/);
+  assert.match(vendas, /Venda concluída não pode ser cancelada/);
+});
+
+test('venda mostra disponibilidade e prepara unidade por rota própria', () => {
+  assert.match(vendas, /disponível/);
+  assert.match(vendas, /identificacaoInterna/);
+  assert.match(vendas, /db\.prepararUnidadeRevenda/);
+  assert.match(vendas, /db\.listarPreparacoesUnidade/);
+  assert.match(vendas, /Custo pendente/);
+  assert.match(vendas, /chaveIdempotencia/);
+});
+
+test('conciliação CSV exige mapeamento revisado e invalida prévia ao alterá-lo', () => {
+  assert.match(conciliacao, /CsvMapping/);
+  assert.match(conciliacao, /PreviewCsv/);
+  assert.match(conciliacao, /Revisei as colunas e confirmo esta interpretação/);
+  assert.match(conciliacao, /!mapeamentoRevisado && prever/);
+  assert.match(conciliacao, /setPreview\(null\); setMapeamentoRevisado\(false\);/);
+  assert.match(conciliacao, /Crédito e débito/);
 });
 
 test('Gestão segue a hierarquia visual aprovada', () => {
