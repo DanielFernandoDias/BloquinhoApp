@@ -4,6 +4,8 @@ Bloquinho is an independent web app that helps Brazilian microentrepreneurs and 
 
 The app is in an operational pilot and has a Brazilian Portuguese interface. Access is invitation-based.
 
+[Open Bloquinho](https://bloquinhoapp.onrender.com/)
+
 ## What you can do with Bloquinho
 
 - **Run service jobs.** Register a customer and their equipment, schedule an appointment, and record labor, parts, and technical notes. Complete the work order, issue a warranty, and track partial or full payments.
@@ -14,15 +16,47 @@ The app is in an operational pilot and has a Brazilian Portuguese interface. Acc
 
 ## Interface walkthrough
 
-| Screen | What it does |
-| --- | --- |
-| **Service Jobs** (*Atendimentos*) | Search by customer, work order, or service and filter jobs by status. Register new service jobs, create sales, and prepare company-owned equipment for resale. Saving a sale reserves items, completing it records the stock withdrawal, and payments are recorded separately. |
-| **Customers** (*Clientes*) | Add, edit, and search customer records by name or phone. See each customer's work order count and most recent job for the active company. |
-| **Product Catalog** (*Peças e materiais*) | Add and edit parts, materials, and equipment for resale. Search by name, code, or manufacturer, filter by type and status, and view reference costs and suggested prices. |
-| **Purchases** (*Compras*) | Draft purchases, confirm receipt of goods, and review purchase history. Record payments separately, enter opening stock, and enable stock controls that prevent reservations when stock is insufficient. |
-| **Reconciliation** (*Conciliação*) | Choose a bank account, preview an OFX or CSV import, review suggested matches, and confirm each link. Filter imported activity by date or connect Mercado Pago to retrieve its settlement report. |
-| **Reference Data** (*Cadastros*) | Maintain expense categories, suppliers, equipment types, brands and models, payment methods and fees, and bank accounts. |
-| **Profile and Settings** (*Perfil e configurações*) | Update business details, configure the feedback message and warranty terms, access backup and recovery, view the pilot plan, and sign out. |
+### Service Jobs (Atendimentos)
+
+Search by customer, work order, or service and filter jobs by status. Register new service jobs, create sales, and prepare company-owned equipment for resale. Saving a sale reserves items, completing it records the stock withdrawal, and payments are recorded separately. |
+
+![Bloquinho service jobs screen](docs/screenshots/service-jobs.jpeg)
+
+### Customers (Clientes)
+
+Add, edit, and search customer records by name or phone. See each customer's work order count and most recent job for the active company. |
+
+![Bloquinho customers screen](docs/screenshots/customers.jpeg)
+
+### Product Catalog (Peças e materiais)
+
+Add and edit parts, materials, and equipment for resale. Search by name, code, or manufacturer, filter by type and status, and view reference costs and suggested prices. |
+
+![Bloquinho product catalog screen](docs/screenshots/product-catalog.jpeg)
+
+### Purchases (Compras)
+
+Draft purchases, confirm receipt of goods, and review purchase history. Record payments separately, enter opening stock, and enable stock controls that prevent reservations when stock is insufficient. |
+
+![Bloquinho purchases screen](docs/screenshots/purchases.jpeg)
+
+### Reconciliation (Conciliação)
+
+Choose a bank account, preview an OFX or CSV import, review suggested matches, and confirm each link. Filter imported activity by date or connect Mercado Pago to retrieve its settlement report. |
+
+![Bloquinho reconciliation screen](docs/screenshots/reconciliation.jpeg)
+
+### Reference Data (Cadastros)
+
+Maintain expense categories, suppliers, equipment types, brands and models, payment methods and fees, and bank accounts. |
+
+![Bloquinho reference data screen](docs/screenshots/reference-data.jpeg)
+
+### Profile and Settings (Perfil e configurações)
+
+Update business details, configure the feedback message and warranty terms, access backup and recovery, view the pilot plan, and sign out. |
+
+![Bloquinho profile settings screen](docs/screenshots/profile-settings.jpeg)
 
 ## Technology
 
