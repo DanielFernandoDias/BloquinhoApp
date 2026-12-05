@@ -1,66 +1,65 @@
-# BloquinhoApp
+# Bloquinho
 
-Aplicação online para a operação de prestação de serviços de refrigeração. O frontend React/Vite e a API Node.js/Express ficam no mesmo repositório; o PostgreSQL é acessado somente pelo servidor.
+Bloquinho is an independent web app that helps Brazilian microentrepreneurs and small service businesses manage daily operations. Built around workflows common in refrigeration and appliance repair, it brings customer records, work orders, stock, purchases, sales, and payment tracking into one place.
 
-O backend implementa sessões opacas em cookie `HttpOnly`, CSRF, Argon2id, ativação por convite, recuperação de senha, MFA obrigatório para administradores, vínculos usuário–empresa e isolamento de clientes, peças, OS, recebimentos, despesas, garantias, configurações e importações. O navegador não recebe credenciais do banco e não usa `localStorage` como alternativa de gravação.
+The app is in an operational pilot and has a Brazilian Portuguese interface. Access is invitation-based.
 
-## Pré-requisitos
+## What you can do with Bloquinho
 
-- Node.js 24 LTS.
-- PostgreSQL em execução.
-- Dois bancos separados: desenvolvimento e teste.
-- Usuários limitados da aplicação e usuários proprietários exclusivos para migrations. Não use o superusuário `postgres` para iniciar a API.
+- **Run service jobs.** Register a customer and their equipment, schedule an appointment, and record labor, parts, and technical notes. Complete the work order, issue a warranty, and track partial or full payments.
+- **Manage stock and sales.** Keep a catalog of parts, materials, and equipment for resale. Confirm incoming purchases, reserve items for a sale, and record the stock withdrawal when the sale is completed.
+- **See what was earned and what was paid.** The dashboard shows completed work, money received, outstanding balances, and expenses. Work order completion and payment are recorded as separate events.
+- **Reconcile account activity.** Import OFX or CSV statements, preview transactions, and confirm suggested links to business records. An optional Mercado Pago OAuth connection retrieves the account's *Dinheiro em conta* settlement report for reconciliation.
+- **Manage company data.** Reuse shared reference records and export an operational JSON backup or preview a legacy backup import.
 
-O PostgreSQL desta máquina responde em `127.0.0.1:5432`, mas o checkout não contém credenciais. Siga [Banco, segurança e operação](docs/BANCO-E-OPERACAO.md) para criar os bancos dedicados, preencher o `.env` local e executar as migrations sem enviar senhas pelo chat ou colocá-las no Git.
+## Interface walkthrough
 
-## Desenvolvimento
+| Screen | What it does |
+| --- | --- |
+| **Service Jobs** (*Atendimentos*) | Search by customer, work order, or service and filter jobs by status. Register new service jobs, create sales, and prepare company-owned equipment for resale. Saving a sale reserves items, completing it records the stock withdrawal, and payments are recorded separately. |
+| **Customers** (*Clientes*) | Add, edit, and search customer records by name or phone. See each customer's work order count and most recent job for the active company. |
+| **Product Catalog** (*Peças e materiais*) | Add and edit parts, materials, and equipment for resale. Search by name, code, or manufacturer, filter by type and status, and view reference costs and suggested prices. |
+| **Purchases** (*Compras*) | Draft purchases, confirm receipt of goods, and review purchase history. Record payments separately, enter opening stock, and enable stock controls that prevent reservations when stock is insufficient. |
+| **Reconciliation** (*Conciliação*) | Choose a bank account, preview an OFX or CSV import, review suggested matches, and confirm each link. Filter imported activity by date or connect Mercado Pago to retrieve its settlement report. |
+| **Reference Data** (*Cadastros*) | Maintain expense categories, suppliers, equipment types, brands and models, payment methods and fees, and bank accounts. |
+| **Profile and Settings** (*Perfil e configurações*) | Update business details, configure the feedback message and warranty terms, access backup and recovery, view the pilot plan, and sign out. |
 
-Depois de configurar o banco e o `.env`:
+## Technology
 
-```powershell
-npm install
+- **Frontend** — React, React Router, and Vite, with an installable progressive web app for supported browsers.
+- **Backend** — Node.js and Express, with server-side rules for work orders, inventory, payments, and imports.
+- **Database** — PostgreSQL, with versioned migrations and a dedicated runtime role.
+- **Access** — Company-scoped records, server-managed sessions with HTTP-only cookies, CSRF protection, and mandatory MFA for administrators.
+
+## Run locally
+
+1. Install Node.js 24 LTS and provision PostgreSQL. Use a limited role for the API and a separate migration role. The [database and operations guide](docs/BANCO-E-OPERACAO.md) covers provisioning.
+2. Copy [`.env.example`](.env.example) to `.env`. Set the database URLs and role, and generate the application secrets described in the example file.
+3. Install dependencies, apply migrations, and start the app.
+
+```sh
+npm ci
 npm run migrate
 npm run dev
 ```
 
-O Vite abre normalmente em `http://localhost:5173` e encaminha `/api` para `http://127.0.0.1:3000`. Em produção, `npm run build` gera `dist/` e o Express serve frontend e API na mesma origem.
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` to the Express server at `http://127.0.0.1:3000` by default.
 
-Comandos principais:
+Create the first administrator with an explicit name and email, then follow the activation and MFA flow. With the local email provider, development invitations are written to `.local/mailbox/`.
 
-```powershell
-npm run migrate:status
-npm run admin:bootstrap -- --nome "Nome explícito" --email "email@exemplo.com"
-npm test
-npm run test:integration
-npm run build
-npm audit
+```sh
+npm run admin:bootstrap -- --nome "Admin Name" --email "admin@example.com"
 ```
 
-A suíte de integração exige `TEST_DATABASE_URL`, `TEST_MIGRATIONS_DATABASE_URL` e `TEST_DATABASE_APP_ROLE` configuradas para o banco exclusivo de teste. Variáveis ausentes ou destino incompatível interrompem a suíte antes das migrations, sem ignorar os testes PostgreSQL. Nunca aponte essas variáveis para desenvolvimento ou produção.
+| Command | Purpose |
+| --- | --- |
+| `npm run migrate:status` | Check the migration status. |
+| `npm test` | Run the test suite. |
+| `npm run test:integration` | Run PostgreSQL integration tests against a dedicated test database. |
+| `npm run build` | Generate the production frontend in `dist/`. |
 
-## Estrutura
+Configure `TEST_DATABASE_URL`, `TEST_MIGRATIONS_DATABASE_URL`, and `TEST_DATABASE_APP_ROLE` before running PostgreSQL tests. For hosting, Express serves the built frontend and API on the same origin. See the [hosting guide](docs/HOSPEDAGEM.md) and [Render and Supabase setup](docs/RENDER-SUPABASE.md) for production configuration. The [operating guide](docs/OPERACAO-MVP.md) covers service orders, payments, and backups. These guides are written in Portuguese.
 
-- `server/migrations/`: schema versionado, restrições compostas por empresa e privilégios do papel da aplicação.
-- `server/routes/`: autenticação, administração, operação e importação.
-- `server/services/`: sessões, limites persistentes, e-mail, auditoria e regras financeiras.
-- `server/importacao/`: validação, migração explícita e persistência transacional de backups legados.
-- `src/lib/api.js`: cliente HTTP com cookies, CSRF e erros de rede.
-- `src/lib/remote-store.js`: cache somente em memória sobre a API, limpo no logout, expiração e troca de empresa.
-- `server/tests/`: testes unitários e integração com PostgreSQL real.
+## Roadmap
 
-Os módulos locais antigos em `src/lib/store.js`, `src/lib/auth.js` e `src/lib/subscription.js` permanecem apenas para preservar os testes e a leitura do formato legado; as telas ativas não os importam.
-
-## Regras preservadas
-
-- Peças continuam independentes das OS; cada item mantém o preço e o custo praticados.
-- OS abertas usam o cálculo atual no servidor; OS encerradas preservam valores históricos e apenas sinalizam divergências.
-- Conclusão, recebimento inicial e garantia são uma única transação.
-- Produção, valores recebidos, saldo a receber e despesas continuam conceitos separados.
-- Valores monetários usam centavos inteiros e quantidades usam três casas decimais.
-- Importações validam a estrutura antes da escrita, mostram o destino, não sobrescrevem conflitos e não duplicam registros já mapeados.
-
-Consulte também o [Guia operacional do MVP](docs/OPERACAO-MVP.md). Esta implementação local ainda precisa da validação integrada com os bancos dedicados e não equivale a autorização para importar dados reais ou publicar o sistema.
-
-Consulte os [resultados de validação e checklist manual pendente](docs/VALIDACAO-INTEGRACAO.md) e o [plano de hospedagem, CI e rollback](docs/HOSPEDAGEM.md). Para produção, configure `NODE_ENV=production`, compile com `npm run build` e use `npm start`; a plataforma pode fornecer `PORT`. `TRUST_PROXY` aceita somente `0` ou IPs/CIDRs explícitos de proxies confiáveis.
-
-Para preparar homologação gratuita sem deploy, consulte [Render + Supabase](docs/RENDER-SUPABASE.md) e [render.yaml](render.yaml). O Blueprint não contém segredos; migrations Supabase são manuais e ficam fora do processo web.
+Future work includes exploring AI integrations that reduce manual data entry for microentrepreneurs. Potential uses include drafting work order notes from a technician's description and suggesting expense categories for the owner to review. These are planned directions for future development.
